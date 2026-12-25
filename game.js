@@ -886,14 +886,12 @@
         // ソファ（背もたれ・肘掛け・クッション、裏側も）
         var sx = 9, sz = 1.5;
         var seat = box(5.6, 1.3, 2.4, 0x5a7a9e);
-        addObstacle(group, seat, sx, 0.85, sz, 5.6, 1.7, 2.4, 'ソファ');
+        addObstacle(group, seat, sx, 0.95, sz, 5.6, 1.9, 2.4, 'ソファ');
         var back = box(5.6, 2.2, 0.7, 0x4a6a8e);
-        back.position.set(sx, 2.2, sz - 1.05);
-        group.add(back);
+        addObstacle(group, back, sx, 2.2, sz - 1.05, 5.6, 2.2, 0.7, 'ソファ');
         [-2.6, 2.6].forEach(function (o) {
           var arm = box(0.7, 1.1, 2.4, 0x4a6a8e);
-          arm.position.set(sx + o, 1.9, sz);
-          group.add(arm);
+          addObstacle(group, arm, sx + o, 1.9, sz, 0.7, 1.1, 2.4, 'ソファ');
         });
         [-1.4, 1.4].forEach(function (o) {
           var cushion = box(2.4, 0.5, 1.9, 0x7a9ec4);
@@ -905,7 +903,7 @@
         rug.position.set(9, 0.04, 7);
         group.add(rug);
         var table = box(3.6, 0.24, 2.0, wood);
-        addObstacle(group, table, 9, 1.15, 7, 3.6, 1.3, 2.0, 'ローテーブル');
+        addObstacle(group, table, 9, 0.65, 7, 3.6, 1.3, 2.0, 'ローテーブル');
         [[-1.5, -0.8], [1.5, -0.8], [-1.5, 0.8], [1.5, 0.8]].forEach(function (o) {
           var leg = box(0.18, 1.05, 0.18, darkWood);
           leg.position.set(9 + o[0], 0.52, 7 + o[1]);
@@ -995,8 +993,7 @@
             var seat = box(1.3, 0.18, 1.3, 0xa8763e);
             addObstacle(group, seat, tx + o, 1.15, tz + side * 2.5, 1.3, 0.2, 1.3, '椅子');
             var backrest = box(1.3, 1.7, 0.16, 0xa8763e);
-            backrest.position.set(tx + o, 2.05, tz + side * 3.1);
-            group.add(backrest);
+            addObstacle(group, backrest, tx + o, 2.05, tz + side * 3.1, 1.3, 1.7, 0.24, '椅子');
             [[-0.55, -0.55], [0.55, -0.55], [-0.55, 0.55], [0.55, 0.55]].forEach(function (lo) {
               var leg = box(0.14, 1.1, 0.14, darkWood);
               leg.position.set(tx + o + lo[0], 0.55, tz + side * 2.5 + lo[1]);
@@ -1020,7 +1017,7 @@
       (function bedroom() {
         var bx = -4, bz = 32.5;
         var frame = box(4.6, 1.1, 7.6, darkWood);
-        addObstacle(group, frame, bx, 0.55, bz, 4.6, 1.1, 7.6, 'ベッド');
+        addObstacle(group, frame, bx, 1.01, bz, 4.6, 2.02, 7.6, 'ベッド');
         var mattress = box(4.3, 0.7, 7.2, 0xf2eee2);
         mattress.position.set(bx, 1.45, bz);
         group.add(mattress);
@@ -1028,11 +1025,9 @@
         blanket.position.set(bx, 1.85, bz + 1.1);
         group.add(blanket);
         var pillow = box(2.2, 0.45, 1.4, 0xffffff);
-        pillow.position.set(bx, 1.95, bz - 2.7);
-        group.add(pillow);
+        addObstacle(group, pillow, bx, 1.95, bz - 2.7, 2.2, 0.45, 1.4, '枕');
         var headboard = box(4.6, 3.0, 0.35, darkWood);
-        headboard.position.set(bx, 2.2, bz - 3.9);
-        group.add(headboard);
+        addObstacle(group, headboard, bx, 2.2, bz - 3.9, 4.6, 3.0, 0.4, 'ベッド');
         // ワードローブ（西の壁際）
         var wardrobe = box(1.9, 6.0, 6.4, 0x6a4a2e);
         addObstacle(group, wardrobe, -7.9, 3.0, 31, 1.9, 6.0, 6.4, 'ワードローブ');
@@ -1073,8 +1068,7 @@
           group.add(leg);
         });
         var monitor = box(2.2, 1.5, 0.14, 0x1a2430);
-        monitor.position.set(8.5, 2.95, 36.5);
-        group.add(monitor);
+        addObstacle(group, monitor, 8.5, 2.95, 36.5, 2.2, 1.5, 0.24, 'モニター');
         var monScreen = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 1.3),
           new THREE.MeshBasicMaterial({ color: 0xa8d8f0 }));
         monScreen.rotation.y = Math.PI;
@@ -1083,12 +1077,11 @@
         var chairSeat = box(1.5, 0.2, 1.5, 0x445566);
         addObstacle(group, chairSeat, 8.5, 1.25, 33.6, 1.5, 0.22, 1.5, '椅子');
         var chairBack = box(1.5, 1.9, 0.18, 0x445566);
-        chairBack.position.set(8.5, 2.3, 32.9);
-        group.add(chairBack);
+        addObstacle(group, chairBack, 8.5, 2.3, 32.9, 1.5, 1.9, 0.26, '椅子');
         // こたつ（書斎の隅）
         var cx = 5.2, cz = 29.5;
         var futon = box(4.4, 1.3, 4.4, 0xb84a3a);
-        addObstacle(group, futon, cx, 0.65, cz, 4.4, 1.35, 4.4, 'こたつ');
+        addObstacle(group, futon, cx, 0.76, cz, 4.4, 1.53, 4.4, 'こたつ');
         var kotatsuTop = box(3.7, 0.22, 3.7, wood);
         kotatsuTop.position.set(cx, 1.42, cz);
         group.add(kotatsuTop);
