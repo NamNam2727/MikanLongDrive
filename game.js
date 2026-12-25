@@ -1205,9 +1205,7 @@
       var carry = ball.carry === null ? dist : Math.max(0, ball.carry);
       var gain = dist - Math.max(0, shotStartPos.z);
       reached = dist;
-      // 強く打つほど・着地の衝撃でミカンは傷んでいく（治らない）
-      var wear = Math.max(3, (ball.shotPower - 55) * 0.45);
-      damage = Math.min(90, damage + wear);
+      // 傷みは殴った瞬間と家具への衝突で入っている（治らない）
       results.push({
         gain: gain, reached: dist, carryGain: carry - Math.max(0, shotStartPos.z),
         burst: false, damageAfter: damage
@@ -1647,33 +1645,21 @@
           power = Math.min(100, Math.pow(elapsed / CHARGE_SECONDS, 1.15) * 100);
           setPowerMeter(power);
           Sound.chargeUpdate(power, dangerStart());
-          // 危険ゾーンの予兆：震え・ヒビ・ミシミシ音
-          var shakeAmp = power < 70 ? 0 : Math.pow((power - 70) / 30, 2) * 0.09;
-          mikanGroup.position.set(
-            shotStartPos.x + rand(-1, 1) * shakeAmp,
-            shotStartPos.y + rand(-1, 1) * shakeAmp * 0.7,
-            shotStartPos.z + rand(-1, 1) * shakeAmp
-          );
-          var swell = 1 + (power >= dangerStart() ? (power - dangerStart()) * 0.004 : 0);
-          mikanGroup.scale.set(swell, swell, swell);
-          var chargeStage = power >= dangerStart() + 8 ? 3 :
-            power >= dangerStart() ? 2 : power >= dangerStart() - 12 ? 1 : 0;
-          setCrackStage(Math.max(baseCrackStage(), chargeStage));
-          if (power >= dangerStart()) {
-            crackleTimer -= dt;
-            if (crackleTimer <= 0) {
-              Sound.crackle();
-              crackleTimer = rand(0.05, 0.16);
-            }
-          }
-          // クラブのバックスイング
-          clubPivot.rotation.x = 0.12 + (power / 100) * 1.5;
-          // 溜めている間は破裂しない。強く殴った瞬間に破裂する
+          // 溜めている間、ミカンは何も起きない。ヒビも破裂も、強く殴った時に入る
+          mikanGroup.position.copy(shotStartPos);
+          mikanGroup.scale.set(1, 1, 1);
+          setCrackStage(baseCrackStage());
+          // 危険ゾーンではクラブが震える（殴る側の予兆）
+          var clubShake = power < dangerStart() ? 0 :
+            Math.pow((power - dangerStart()) / Math.max(1, 100 - dangerStart()), 2) * 0.06;
+          clubPivot.rotation.x = 0.12 + (power / 100) * 1.5 + rand(-1, 1) * clubShake;
+          clubPivot.rotation.z = rand(-1, 1) * clubShake;
         } else {
           mikanGroup.position.copy(shotStartPos);
           mikanGroup.scale.set(1, 1, 1);
           setCrackStage(baseCrackStage());
           clubPivot.rotation.x = 0.12 + Math.sin(time * 1.8) * 0.05;
+          clubPivot.rotation.z = 0;
         }
       } else {
         aimDots.visible = false;
@@ -1690,7 +1676,13 @@
           mikanGroup.scale.set(1, 1, 1);
           // 殴る強さが破裂ラインを超えていたら、打った瞬間に破裂する
           if (swingPower >= burstThreshold) doBurst();
-          else launchBall();
+          else {
+            // 強く殴るほどヒビが入って傷む。次に殴る時は壊れやすくなる
+            var wear = Math.max(3, (swingPower - 55) * 0.45);
+            damage = Math.min(90, damage + wear);
+            setCrackStage(baseCrackStage());
+            launchBall();
+          }
         }
       }
 
