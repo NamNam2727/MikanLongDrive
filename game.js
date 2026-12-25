@@ -39,7 +39,7 @@
 
   // ================= 定数（Museが決めた既定値） =================
   var BALLS_PER_GAME = 3;          // 3球勝負
-  var DANGER_START = 82;           // パワーメーターの危険ゾーン開始
+  var DANGER_START = 82;           // パワーメーターの危険ゾーン開始（傷むほど手前に広がる）
   var BURST_MIN = 91, BURST_MAX = 98; // 破裂するパワーはこの範囲で毎球ランダム（正確な値は非表示）
   var CHARGE_SECONDS = 2.4;        // 0→100まで溜まる時間
   var AIM_MAX_DEG = 14;            // 左右の狙い幅
@@ -110,12 +110,13 @@
       this.chargeGain.connect(this.master);
       this.chargeOsc.start();
     },
-    chargeUpdate: function (power) {
+    chargeUpdate: function (power, dangerStart) {
       if (!this.chargeOsc) return;
+      var danger = dangerStart || DANGER_START;
       var f = 160 + power * 5.5;
-      if (power >= DANGER_START) f += Math.sin(performance.now() * 0.05) * 30;
+      if (power >= danger) f += Math.sin(performance.now() * 0.05) * 30;
       if (isFinite(f)) this.chargeOsc.frequency.value = f;
-      this.chargeGain.gain.value = power >= DANGER_START ? 0.075 : 0.045;
+      this.chargeGain.gain.value = power >= danger ? 0.075 : 0.045;
     },
     chargeStop: function () {
       if (this.chargeOsc) {
@@ -166,7 +167,7 @@
       '#mld-wind{text-align:center;min-width:104px}' +
       '#mld-wind-arrow{display:inline-block;font-size:22px;line-height:1;color:#ffe082}' +
       '#mld-mute{pointer-events:auto;border:0;cursor:pointer;font-size:18px;padding:8px 12px}' +
-      '#mld-live{position:absolute;left:0;right:0;top:calc(var(--exclusion-height,74px) + 74px);' +
+      '#mld-live{position:absolute;left:0;right:0;top:calc(var(--exclusion-height,74px) + 102px);' +
       'text-align:center;font-size:44px;font-weight:900;color:#fff;pointer-events:none;z-index:5;' +
       'text-shadow:0 3px 0 rgba(230,110,0,.9),0 5px 14px rgba(0,0,0,.35);opacity:0;transition:opacity .2s}' +
       '#mld-msg{position:absolute;left:0;right:0;top:38%;text-align:center;font-size:34px;font-weight:900;' +
@@ -229,7 +230,8 @@
       '👆 画面を左右にスライドして狙う<br>' +
       '🔘「打つ」を長押しでパワーを溜めて、離してショット<br>' +
       '⚠️ 赤いゾーンで溜めすぎるとミカンが破裂して0m！<br>' +
-      '🌬️ 風と地形は毎球ランダム。3球の合計距離で勝負' +
+      '🌬️ 風と地形は毎球ランダム。3球の合計距離で勝負<br>' +
+      '🍊 同じミカンを3球使う。打つほど傷んで、破裂しやすくなる！' +
       '</div>' +
       '<button class="mld-big-btn" id="mld-start-btn">スタート</button>' +
       '</div></div>' +
@@ -460,10 +462,10 @@
       if (crackStage > 0) {
         c.strokeStyle = 'rgba(120,45,0,0.9)';
         c.lineCap = 'round';
-        var cracks = crackStage * 3;
+        var cracks = 2 + crackStage * 3;
         for (var k = 0; k < cracks; k++) {
-          var x = rand(30, 226), y = rand(50, 210);
-          c.lineWidth = 1.6 + crackStage * 0.9;
+          var x = (k / cracks) * 256 + rand(-14, 14), y = rand(46, 150);
+          c.lineWidth = 2.2 + crackStage * 1.3;
           c.beginPath(); c.moveTo(x, y);
           var segs = 3 + crackStage;
           for (var s2 = 0; s2 < segs; s2++) {
@@ -482,16 +484,27 @@
     }
     var mikanTextures = [mikanTexture(0), mikanTexture(1), mikanTexture(2), mikanTexture(3)];
     var mikanMat = new THREE.MeshLambertMaterial({ map: mikanTextures[0] });
+    var mikanGroup = new THREE.Group();
+    scene.add(mikanGroup);
     var mikan = new THREE.Mesh(new THREE.SphereGeometry(MIKAN_R, 24, 18), mikanMat);
     mikan.scale.y = 0.92;
-    scene.add(mikan);
-    var leaf = new THREE.Mesh(new THREE.CircleGeometry(0.24, 10),
+    mikanGroup.add(mikan);
+    // ヘタ（出っ張り）と葉っぱ。ミカンと一緒に回転する
+    var calyx = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.12, 10),
+      new THREE.MeshLambertMaterial({ color: 0x3d7a2e }));
+    calyx.position.y = MIKAN_R * 0.9;
+    mikanGroup.add(calyx);
+    var stem = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.065, 0.34, 7),
+      new THREE.MeshLambertMaterial({ color: 0x5d7a2a }));
+    stem.position.y = MIKAN_R * 0.92 + 0.15;
+    stem.rotation.z = 0.18;
+    mikanGroup.add(stem);
+    var leaf = new THREE.Mesh(new THREE.CircleGeometry(0.26, 10),
       new THREE.MeshLambertMaterial({ color: 0x2e8b3a, side: THREE.DoubleSide }));
     leaf.scale.set(1, 0.55, 1);
-    scene.add(leaf);
-    var stem = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 0.22, 6),
-      new THREE.MeshLambertMaterial({ color: 0x5d7a2a }));
-    scene.add(stem);
+    leaf.position.set(0.2, MIKAN_R * 0.98 + 0.1, 0);
+    leaf.rotation.set(-0.7, 0.4, 0.3);
+    mikanGroup.add(leaf);
 
     var kagami = new THREE.Group();
     (function buildKagami() {
@@ -675,15 +688,29 @@
     var power = 0;
     var chargeStartTime = 0;
     var burstThreshold = 95;
+    var burstBase = 95; // このミカンの素の破裂ライン（傷むほど下がる）
     var wind = { x: 0, z: 0, speed: 0, angleDeg: 0 };
     var ball = {
       pos: new THREE.Vector3(), vel: new THREE.Vector3(),
-      rolling: false, carry: null, flightTime: 0, restTime: 0, shotPower: 0
+      rolling: false, carry: null, flightTime: 0, restTime: 0, shotPower: 0,
+      stemBumpCooldown: 0, hopT: 0
     };
     var swingT = 0, swingPower = 0, launched = false;
     var burstT = 0;
     var camShake = 0;
     var crackStage = -1;
+    var damage = 0; // ミカンの傷み。球をまたいで蓄積し、治らない（破裂したら新しいミカン）
+    function dangerStart() { return Math.max(66, DANGER_START - damage * 0.14); }
+    function baseCrackStage() {
+      return damage >= 42 ? 3 : damage >= 24 ? 2 : damage >= 10 ? 1 : 0;
+    }
+    function conditionLabel() {
+      if (damage >= 42) return 'ボロボロ💦';
+      if (damage >= 24) return 'ヒビだらけ';
+      if (damage >= 10) return '少しヒビ';
+      if (damage > 0) return 'ほぼ無傷';
+      return 'きれい✨';
+    }
     var crackleTimer = 0;
     var msgTimer = null;
 
@@ -697,7 +724,8 @@
         else if (i === ballIndex && state !== 'title') icons += '🟠';
         else icons += '⚪';
       }
-      ballsEl.innerHTML = icons + '<br>合計 ' + Math.floor(totalDistance()) + 'm';
+      ballsEl.innerHTML = icons + '<br>合計 ' + Math.floor(totalDistance()) + 'm' +
+        '<br>🍊状態 ' + conditionLabel();
       var label;
       if (wind.speed < 0.8) label = 'ほぼ無風';
       else if (wind.z > Math.abs(wind.x) * 1.4) label = '追い風';
@@ -717,8 +745,9 @@
     }
     function setPowerMeter(p) {
       meterFill.style.width = clamp(p, 0, 100) + '%';
-      meterNum.textContent = 'パワー ' + Math.floor(p) + (p >= DANGER_START ? ' ⚠️' : '');
-      meterNum.style.color = p >= DANGER_START ? '#ffe082' : '#fff';
+      meterDanger.style.left = dangerStart() + '%';
+      meterNum.textContent = 'パワー ' + Math.floor(p) + (p >= dangerStart() ? ' ⚠️' : '');
+      meterNum.style.color = p >= dangerStart() ? '#ffe082' : '#fff';
     }
     function setCrackStage(stage) {
       if (stage === crackStage) return;
@@ -745,12 +774,13 @@
       ball.carry = null;
       ball.flightTime = 0;
       ball.restTime = 0;
-      mikan.visible = true;
-      leaf.visible = true;
-      stem.visible = true;
-      mikan.position.copy(TEE_POS);
-      mikan.rotation.set(0, 0, 0);
-      setCrackStage(0);
+      ball.stemBumpCooldown = 0;
+      ball.hopT = 0;
+      mikanGroup.visible = true;
+      mikanGroup.position.copy(TEE_POS);
+      mikanGroup.quaternion.identity();
+      mikanGroup.scale.set(1, 1, 1);
+      setCrackStage(baseCrackStage()); // 傷みは治らない
       trailPoints = [];
       trailLine.geometry.dispose();
       trailLine.geometry = new THREE.BufferGeometry();
@@ -759,7 +789,8 @@
       power = 0;
       setPowerMeter(0);
       aimDeg = 0;
-      burstThreshold = rand(BURST_MIN, BURST_MAX);
+      // 傷んでいるほど弱いパワーでも破裂する
+      burstThreshold = burstBase - damage * 0.16;
       clubPivot.visible = true;
       clubPivot.rotation.x = 0.12;
     }
@@ -782,6 +813,8 @@
       scoreSent = false;
       ballIndex = 0;
       results = [];
+      damage = 0;
+      burstBase = rand(BURST_MIN, BURST_MAX);
       $('mld-title-overlay').style.display = 'none';
       $('mld-result-overlay').style.display = 'none';
       setupShot();
@@ -819,7 +852,7 @@
       state = 'aim';
       power = 0;
       setPowerMeter(0);
-      setCrackStage(0);
+      setCrackStage(baseCrackStage());
       hintEl.textContent = 'スライドで狙い、「打つ」長押し！';
     }
     function doBurst() {
@@ -827,16 +860,16 @@
       state = 'burst';
       burstT = 0;
       hitBtn.disabled = true;
-      mikan.visible = false;
-      leaf.visible = false;
-      stem.visible = false;
+      mikanGroup.visible = false;
       spawnParticles(TEE_POS, 300, 7.5, 8.5, JUICE_COLORS, 2.4);
       spawnPeels(TEE_POS);
       camShake = 0.55;
       Sound.burst();
       showMsg('💥 破裂！', 1600);
       hintEl.textContent = '溜めすぎた…！';
-      results.push({ distance: 0, carry: 0, burst: true });
+      results.push({ distance: 0, carry: 0, burst: true, damageAfter: 0 });
+      damage = 0; // 破裂したミカンは終わり。次の球は新しいミカン
+      burstBase = rand(BURST_MIN, BURST_MAX);
       updateHud();
     }
     function launchBall() {
@@ -856,7 +889,7 @@
       ball.shotPower = swingPower;
       state = 'flight';
       liveEl.style.opacity = '1';
-      hintEl.textContent = swingPower >= DANGER_START ? 'ギリギリを攻めた…！' : '';
+      hintEl.textContent = swingPower >= dangerStart() ? 'ギリギリを攻めた…！' : '';
       Sound.hit(swingPower);
       spawnParticles(TEE_POS, 26, 2.2, 2.6, JUICE_COLORS, 0.8);
       if (swingPower >= 88) showMsg('攻めた！', 900);
@@ -865,7 +898,11 @@
     function finishShot() {
       var dist = Math.max(0, ball.pos.z);
       var carry = ball.carry === null ? dist : Math.max(0, ball.carry);
-      results.push({ distance: dist, carry: carry, burst: false });
+      // 強く打つほど・着地の衝撃でミカンは傷んでいく（治らない）
+      var wear = Math.max(3, (ball.shotPower - 55) * 0.45);
+      damage = Math.min(90, damage + wear);
+      results.push({ distance: dist, carry: carry, burst: false, damageAfter: damage });
+      setCrackStage(baseCrackStage());
       updateHud();
       state = 'shotResult';
       liveEl.style.opacity = '0';
@@ -885,6 +922,11 @@
           Math.floor(r.carry) + 'm ＋ 転がり ' + Math.floor(Math.max(0, r.distance - r.carry)) + 'm</div>';
       }
       html += '<div class="mld-result-detail">ここまでの合計 ' + Math.floor(totalDistance()) + 'm</div>';
+      if (!isLast) {
+        html += '<div class="mld-result-detail">🍊 ミカンの状態：' +
+          (r.burst ? '破裂したので次は新しいミカン' : conditionLabel() + '（傷むほど破裂しやすい）') +
+          '</div>';
+      }
       html += '<button class="mld-big-btn" id="mld-next-btn">' +
         (isLast ? '結果を見る' : '次の球へ') + '</button>';
       $('mld-result-card').innerHTML = html;
@@ -937,6 +979,7 @@
         state = 'title';
         ballIndex = 0;
         results = [];
+        damage = 0;
         buildTerrain();
         newWind();
         resetBallToTee();
@@ -996,7 +1039,23 @@
         }
         p.x += v.x * dt;
         p.z += v.z * dt;
-        p.y = groundHeight(p.x, p.z) + MIKAN_R * 0.92;
+        // ヘタの出っ張りが地面に当たると、ぽこっと跳ねて少し減速する
+        ball.stemBumpCooldown -= dt;
+        var stemDir = new THREE.Vector3(0, 1, 0).applyQuaternion(mikanGroup.quaternion);
+        var rollSpeed = Math.hypot(v.x, v.z);
+        if (stemDir.y < -0.78 && rollSpeed > 2.2 && ball.stemBumpCooldown <= 0) {
+          ball.stemBumpCooldown = 0.55;
+          ball.hopT = 0.22;
+          v.x *= 0.985; v.z *= 0.985;
+          Sound.thud(0.05);
+          spawnParticles(p, 4, 0.9, 1.1, JUICE_COLORS, 0.5);
+        }
+        var hop = 0;
+        if (ball.hopT > 0) {
+          ball.hopT -= dt;
+          hop = Math.sin(clamp(ball.hopT / 0.22, 0, 1) * Math.PI) * 0.13;
+        }
+        p.y = groundHeight(p.x, p.z) + MIKAN_R * 0.92 + hop;
         if (Math.hypot(v.x, v.z) < 0.85) {
           ball.restTime += dt;
           if (ball.restTime > 0.45) { finishShot(); return; }
@@ -1006,14 +1065,15 @@
       }
       if (ball.flightTime > 26) { finishShot(); return; } // 念のための打ち切り
 
-      mikan.position.copy(p);
-      // 転がり・回転の見た目
+      mikanGroup.position.copy(p);
+      // ヘタも葉っぱも一緒に回る。転がりは進行方向に対して正しく回転
       var hSpeed = Math.hypot(v.x, v.z);
-      mikan.rotation.x += hSpeed * dt / MIKAN_R * 0.55;
-      leaf.position.set(p.x, p.y + MIKAN_R * 0.95, p.z);
-      leaf.rotation.set(-0.7, mikan.rotation.x * 0.4, 0.3);
-      stem.position.set(p.x, p.y + MIKAN_R * 0.92, p.z);
-      stem.rotation.z = 0.25;
+      if (hSpeed > 0.05) {
+        var axis = new THREE.Vector3(v.z / hSpeed, 0, -v.x / hSpeed);
+        var spin = hSpeed * dt / MIKAN_R * (ball.rolling ? 1 : 0.55);
+        var dq = new THREE.Quaternion().setFromAxisAngle(axis, spin);
+        mikanGroup.quaternion.premultiply(dq);
+      }
 
       liveEl.textContent = Math.floor(Math.max(0, p.z)) + 'm';
 
@@ -1167,18 +1227,20 @@
           var elapsed = (now - chargeStartTime) / 1000;
           power = Math.min(100, Math.pow(elapsed / CHARGE_SECONDS, 1.15) * 100);
           setPowerMeter(power);
-          Sound.chargeUpdate(power);
+          Sound.chargeUpdate(power, dangerStart());
           // 危険ゾーンの予兆：震え・ヒビ・ミシミシ音
           var shakeAmp = power < 70 ? 0 : Math.pow((power - 70) / 30, 2) * 0.09;
-          mikan.position.set(
+          mikanGroup.position.set(
             TEE_POS.x + rand(-1, 1) * shakeAmp,
             TEE_POS.y + rand(-1, 1) * shakeAmp * 0.7,
             TEE_POS.z + rand(-1, 1) * shakeAmp
           );
-          var swell = 1 + (power >= DANGER_START ? (power - DANGER_START) * 0.004 : 0);
-          mikan.scale.set(swell, 0.92 * swell, swell);
-          setCrackStage(power >= 90 ? 3 : power >= DANGER_START ? 2 : power >= 70 ? 1 : 0);
-          if (power >= DANGER_START) {
+          var swell = 1 + (power >= dangerStart() ? (power - dangerStart()) * 0.004 : 0);
+          mikanGroup.scale.set(swell, swell, swell);
+          var chargeStage = power >= dangerStart() + 8 ? 3 :
+            power >= dangerStart() ? 2 : power >= dangerStart() - 12 ? 1 : 0;
+          setCrackStage(Math.max(baseCrackStage(), chargeStage));
+          if (power >= dangerStart()) {
             crackleTimer -= dt;
             if (crackleTimer <= 0) {
               Sound.crackle();
@@ -1188,18 +1250,15 @@
           // クラブのバックスイング
           clubPivot.rotation.x = 0.12 + (power / 100) * 1.5;
           if (power >= burstThreshold) {
-            mikan.scale.set(1, 0.92, 1);
+            mikanGroup.scale.set(1, 1, 1);
             doBurst();
           }
         } else {
-          mikan.position.copy(TEE_POS);
-          mikan.scale.set(1, 0.92, 1);
+          mikanGroup.position.copy(TEE_POS);
+          mikanGroup.scale.set(1, 1, 1);
+          setCrackStage(baseCrackStage());
           clubPivot.rotation.x = 0.12 + Math.sin(time * 1.8) * 0.05;
         }
-        leaf.position.set(mikan.position.x + 0.14, mikan.position.y + MIKAN_R * 0.95, mikan.position.z);
-        leaf.rotation.set(-0.7, 0.4, 0.3);
-        stem.position.set(mikan.position.x, mikan.position.y + MIKAN_R * 0.92, mikan.position.z);
-        stem.rotation.z = 0.25;
       } else {
         aimDots.visible = false;
       }
@@ -1212,7 +1271,7 @@
         clubPivot.rotation.x = lerp(from, -1.9, Math.min(1, st * st * 1.15));
         if (!launched && swingT >= 0.17) {
           launched = true;
-          mikan.scale.set(1, 0.92, 1);
+          mikanGroup.scale.set(1, 1, 1);
           launchBall();
         }
       }
@@ -1233,8 +1292,8 @@
       }
 
       // 影
-      if (mikan.visible) {
-        var mp = mikan.position;
+      if (mikanGroup.visible) {
+        var mp = mikanGroup.position;
         var gh = groundHeight(mp.x, mp.z);
         blobShadow.visible = true;
         blobShadow.position.set(mp.x, gh + 0.06, mp.z);
@@ -1259,6 +1318,12 @@
       getResults: function () { return results.slice(); },
       getWind: function () { return { x: wind.x, z: wind.z, speed: wind.speed }; },
       getPower: function () { return power; },
+      getDamage: function () { return damage; },
+      getDangerStart: function () { return dangerStart(); },
+      getBurstThreshold: function () { return burstThreshold; },
+      getStemDirY: function () {
+        return new THREE.Vector3(0, 1, 0).applyQuaternion(mikanGroup.quaternion).y;
+      },
       getBallPos: function () { return { x: ball.pos.x, y: ball.pos.y, z: ball.pos.z }; },
       start: startGamePlay,
       shootAtPower: function (p) {
