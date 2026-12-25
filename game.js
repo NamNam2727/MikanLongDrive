@@ -42,7 +42,7 @@
   var DANGER_START = 82;           // パワーメーターの危険ゾーン開始（傷むほど手前に広がる）
   var BURST_MIN = 91, BURST_MAX = 98; // 破裂するパワーはこの範囲で毎球ランダム（正確な値は非表示）
   var CHARGE_SECONDS = 2.4;        // 0→100まで溜まる時間
-  var AIM_MAX_DEG = 26;            // 左右の狙い幅（室内なので広め）
+  var AIM_MAX_DEG = 60;            // 左右の狙い幅（真横近くまで振れる）
   var ELEV_MIN = 4, ELEV_MAX = 62; // 射角の範囲（上下スライドで変更）
   var GRAVITY = 9.8;
   var DRAG_K = 0.0012;             // 空気抵抗（室内なので小さい）
@@ -1561,13 +1561,13 @@
     });
     window.addEventListener('pointermove', function (e) {
       if (e.pointerId === aimPointer && state === 'aim') {
-        aimDeg = clamp(aimStartDeg + (e.clientX - aimStartX) * 0.09, -AIM_MAX_DEG, AIM_MAX_DEG);
+        aimDeg = clamp(aimStartDeg + (e.clientX - aimStartX) * 0.22, -AIM_MAX_DEG, AIM_MAX_DEG);
         elevDeg = clamp(aimStartElev - (e.clientY - aimStartY) * 0.16, ELEV_MIN, ELEV_MAX);
         updateHud();
       }
       if (e.pointerId === chargePointer && state === 'charging') {
         // 溜めながらでも少しだけ狙いを直せる
-        aimDeg = clamp(chargeStartDeg + (e.clientX - chargeStartX) * 0.04, -AIM_MAX_DEG, AIM_MAX_DEG);
+        aimDeg = clamp(chargeStartDeg + (e.clientX - chargeStartX) * 0.1, -AIM_MAX_DEG, AIM_MAX_DEG);
       }
     });
     function endAimPointer(e) {
