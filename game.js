@@ -295,7 +295,7 @@
         minX: cx - sx / 2, maxX: cx + sx / 2,
         minY: cy - sy / 2, maxY: cy + sy / 2,
         minZ: cz - sz / 2, maxZ: cz + sz / 2,
-        name: name || ''
+        name: name || '', mesh: mesh
       });
       return mesh;
     }
@@ -989,6 +989,10 @@
     var shotStartPos = TEE_POS.clone(); // このショットの開始位置
     var reached = 0; // スタートからの到達距離（スコア）
     function totalDistance() { return reached; }
+    function fmtSigned(v) {
+      var n = Math.trunc(v);
+      return (n < 0 ? '−' : '＋') + Math.abs(n) + 'm';
+    }
     function updateHud() {
       var icons = '';
       for (var i = 0; i < BALLS_PER_GAME; i++) {
@@ -1225,9 +1229,9 @@
           '到達地点 ' + Math.floor(r.reached) + 'm が記録になる</div>';
       } else {
         html = '<div class="mld-result-num">' + Math.floor(r.reached) + 'm</div>' +
-          '<div class="mld-result-detail">' + results.length + '打目 ＋' + Math.floor(r.gain) + 'm' +
-          '（着地まで ' + Math.floor(r.carryGain) + 'm ＋ 転がり ' +
-          Math.floor(Math.max(0, r.gain - r.carryGain)) + 'm）</div>';
+          '<div class="mld-result-detail">' + results.length + '打目 ' + fmtSigned(r.gain) +
+          '（着地まで ' + fmtSigned(r.carryGain) + ' ／ 転がり ' +
+          fmtSigned(r.gain - r.carryGain) + '）</div>';
       }
       if (!isLast) {
         html += '<div class="mld-result-detail">🍊 ミカンの状態：' + conditionLabel() +
@@ -1255,7 +1259,7 @@
       var total = Math.floor(totalDistance());
       var rows = results.map(function (r, i) {
         return (i + 1) + '打目：' + (r.burst ? '💥 破裂' :
-          '＋' + Math.floor(r.gain) + 'm → ' + Math.floor(r.reached) + 'm地点');
+          fmtSigned(r.gain) + ' → ' + Math.floor(r.reached) + 'm地点');
       }).join('<br>');
       var comment;
       if (total >= 50) comment = '🏆 神業！部屋の果てまで届いた！';
@@ -1263,7 +1267,8 @@
       else if (total >= 37) comment = '👏 ナイスショット！';
       else if (total >= 29) comment = '🍊 いい感じ。射角を変えてみよう';
       else if (total >= 18) comment = '🌱 安全運転。赤ゾーンを攻めてみよう';
-      else comment = '💥 早々に破裂…！次は少し控えめに';
+      else if (results.some(function (r) { return r.burst; })) comment = '💥 早々に破裂…！次は少し控えめに';
+      else comment = '🍊 家具に阻まれたね。射角と隙間を狙ってみよう';
       $('mld-result-card').innerHTML =
         '<div class="mld-sub" style="margin-bottom:2px">最終到達距離</div>' +
         '<div class="mld-result-num">' + total + 'm</div>' +
@@ -1460,6 +1465,49 @@
       camera.position.copy(camPos);
       camera.lookAt(camLook);
     }
+    // 線分が箱（家具の当たり判定）と交わるか
+    function segmentHitsBox(a, b, o) {
+      var tmin = 0, tmax = 1;
+      var axes = [
+        [a.x, b.x - a.x, o.minX, o.maxX],
+        [a.y, b.y - a.y, o.minY, o.maxY],
+        [a.z, b.z - a.z, o.minZ, o.maxZ]
+      ];
+      for (var i = 0; i < 3; i++) {
+        var start = axes[i][0], dir = axes[i][1], lo = axes[i][2], hi = axes[i][3];
+        if (Math.abs(dir) < 1e-9) {
+          if (start < lo || start > hi) return false;
+        } else {
+          var t1 = (lo - start) / dir, t2 = (hi - start) / dir;
+          if (t1 > t2) { var tmp = t1; t1 = t2; t2 = tmp; }
+          if (t1 > tmin) tmin = t1;
+          if (t2 < tmax) tmax = t2;
+          if (tmin > tmax) return false;
+        }
+      }
+      return tmax > 0.02 && tmin < 0.98;
+    }
+    // カメラの視線を塞ぐ家具だけ半透明にして、ミカンを見失わないようにする
+    function fadeBlockingObstacles() {
+      for (var i = 0; i < obstacles.length; i++) {
+        var o = obstacles[i];
+        if (!o.mesh || !o.mesh.material) continue;
+        var bp = ball.pos;
+        var supporting = bp.x >= o.minX && bp.x <= o.maxX &&
+          bp.z >= o.minZ && bp.z <= o.maxZ && bp.y >= o.maxY;
+        var blocking = !supporting && segmentHitsBox(camPos, bp, o);
+        var mat = o.mesh.material;
+        if (blocking) {
+          mat.transparent = true;
+          mat.opacity = 0.22;
+          mat.depthWrite = false;
+        } else if (mat.opacity !== 1) {
+          mat.transparent = false;
+          mat.opacity = 1;
+          mat.depthWrite = true;
+        }
+      }
+    }
     function updateCamera(dt, time) {
       var targetPos, targetLook, stiff = 3.2;
       if (state === 'title') {
@@ -1491,6 +1539,7 @@
       camPos.y = clamp(camPos.y, 1.2, ROOM.ceiling - 1.1);
       camPos.z = clamp(camPos.z, -9.5, ROOM.length - 1);
       camera.position.copy(camPos);
+      fadeBlockingObstacles();
       if (camShake > 0.003) {
         camera.position.x += rand(-1, 1) * camShake * 0.35;
         camera.position.y += rand(-1, 1) * camShake * 0.35;
