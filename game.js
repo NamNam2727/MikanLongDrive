@@ -560,6 +560,7 @@
       hangingLight(group, 9, 32);
 
       buildFurniture(group);
+      buildNewYearDecor(group);
 
       // 鏡餅（台＋餅）と床の間の板にも当たり判定
       obstacles.push({
@@ -587,6 +588,163 @@
       });
 
       scene.add(group);
+    }
+
+    // 正月の飾り付け
+    function buildNewYearDecor(group) {
+      // 門松（床の間の両脇とリビングの隅）
+      function kadomatsu(x, z) {
+        var pot = cyl(0.62, 0.5, 0.85, 0x8a6a3a, 12);
+        addObstacle(group, pot, x, 0.42, z, 1.25, 0.85, 1.25, '門松');
+        var straw = cyl(0.66, 0.66, 0.22, 0xd9b86a, 12);
+        straw.position.set(x, 0.95, z);
+        group.add(straw);
+        [[-0.26, 1.9], [0, 2.45], [0.26, 1.9]].forEach(function (b) {
+          var bamboo = cyl(0.15, 0.15, b[1], 0x7fae4c, 10);
+          bamboo.position.set(x + b[0], 0.85 + b[1] / 2, z);
+          bamboo.rotation.z = b[0] * 0.3;
+          group.add(bamboo);
+          var cut = cyl(0.15, 0.15, 0.06, 0xe8f0c8, 10);
+          cut.position.set(x + b[0] * 1.35, 0.85 + b[1], z);
+          cut.rotation.z = b[0] * 0.3;
+          group.add(cut);
+        });
+        for (var i = 0; i < 5; i++) {
+          var pine = new THREE.Mesh(new THREE.SphereGeometry(rand(0.34, 0.5), 10, 8),
+            new THREE.MeshLambertMaterial({ color: 0x2e6b34 }));
+          pine.position.set(x + rand(-0.55, 0.55), rand(1.1, 1.9), z + rand(-0.45, 0.45));
+          pine.scale.y = 0.75;
+          group.add(pine);
+        }
+        for (var j = 0; j < 7; j++) {
+          var berry = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6),
+            new THREE.MeshLambertMaterial({ color: 0xc73e1d }));
+          berry.position.set(x + rand(-0.6, 0.6), rand(1.1, 2.0), z + rand(-0.55, 0.55));
+          group.add(berry);
+        }
+        var ribbon = box(1.3, 0.16, 0.1, 0xc73e1d);
+        ribbon.position.set(x, 0.62, z - 0.58);
+        group.add(ribbon);
+      }
+      kadomatsu(-5.6, 1.8);
+      kadomatsu(2.0, 12.8);
+      kadomatsu(13.8, -4.6);
+
+      // しめ縄（出入口の上と壁）
+      function shimenawa(x, y, z, rotY) {
+        var g = new THREE.Group();
+        var ring = new THREE.Mesh(new THREE.TorusGeometry(0.85, 0.24, 10, 22),
+          new THREE.MeshLambertMaterial({ color: 0xd9b86a }));
+        g.add(ring);
+        var mikan = new THREE.Mesh(new THREE.SphereGeometry(0.3, 12, 10),
+          new THREE.MeshLambertMaterial({ color: 0xff8500 }));
+        mikan.position.y = 0.95;
+        g.add(mikan);
+        [-0.45, 0, 0.45].forEach(function (o) {
+          var shide = box(0.24, 0.85, 0.05, 0xffffff);
+          shide.position.set(o, -1.15, 0.1);
+          shide.rotation.z = o * 0.7;
+          g.add(shide);
+        });
+        var ribbon = box(0.5, 0.34, 0.08, 0xc73e1d);
+        ribbon.position.set(0, -0.55, 0.22);
+        g.add(ribbon);
+        g.position.set(x, y, z);
+        g.rotation.y = rotY;
+        group.add(g);
+      }
+      shimenawa(3, 7.6, 4.5, Math.PI / 2);
+      shimenawa(-0.5, 7.6, 14, 0);
+      shimenawa(9.5, 7.6, 14, 0);
+      shimenawa(-3.5, 7.6, 26, 0);
+      shimenawa(9, 7.8, -5.8, 0);
+
+      // 凧（リビングの壁）
+      (function kite() {
+        var cv = document.createElement('canvas');
+        cv.width = 256; cv.height = 320;
+        var c = cv.getContext('2d');
+        c.fillStyle = '#fdf6e0'; c.fillRect(0, 0, 256, 320);
+        c.fillStyle = '#c73e1d';
+        c.beginPath(); c.arc(128, 120, 72, 0, Math.PI * 2); c.fill();
+        c.fillStyle = '#2e2a24';
+        c.font = '900 72px serif'; c.textAlign = 'center';
+        c.fillText('寿', 128, 148);
+        c.strokeStyle = '#5a3d24'; c.lineWidth = 8;
+        c.beginPath(); c.moveTo(128, 0); c.lineTo(128, 320);
+        c.moveTo(0, 110); c.lineTo(256, 110); c.stroke();
+        var kiteMesh = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 3.3),
+          new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(cv), side: THREE.DoubleSide }));
+        kiteMesh.rotation.y = -Math.PI / 2;
+        kiteMesh.rotation.z = 0.12;
+        kiteMesh.position.set(14.75, 6.2, 11);
+        group.add(kiteMesh);
+        for (var i = 0; i < 6; i++) {
+          var tail = box(0.34, 0.12, 0.05, i % 2 ? 0xc73e1d : 0xffffff);
+          tail.position.set(14.75, 4.3 - i * 0.42, 11 + Math.sin(i * 1.2) * 0.35);
+          tail.rotation.y = -Math.PI / 2;
+          group.add(tail);
+        }
+      })();
+
+      // 紅白のガーランド（天井の隅に渡す）
+      function garland(x1, z1, x2, z2) {
+        var n = 16;
+        for (var i = 0; i <= n; i++) {
+          var t = i / n;
+          var sag = Math.sin(t * Math.PI) * 1.1;
+          var ball = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8),
+            new THREE.MeshLambertMaterial({ color: i % 2 ? 0xc73e1d : 0xffffff }));
+          ball.position.set(x1 + (x2 - x1) * t, 9.2 - sag, z1 + (z2 - z1) * t);
+          group.add(ball);
+        }
+      }
+      garland(-8.6, 13.6, 2.6, 13.6);
+      garland(3.4, -5.6, 14.6, -5.6);
+      garland(-8.6, 25.6, 2.6, 25.6);
+      garland(3.4, 37.6, 14.6, 37.6);
+
+      // 梅の枝の花瓶（ダイニングテーブルと机の上）
+      function umeVase(x, y, z) {
+        var vase = cyl(0.3, 0.42, 0.95, 0x3a5a7a, 12);
+        vase.position.set(x, y + 0.48, z);
+        group.add(vase);
+        for (var i = 0; i < 4; i++) {
+          var branch = cyl(0.03, 0.05, 1.9, 0x4a3220, 6);
+          branch.position.set(x + (i - 1.5) * 0.2, y + 1.7, z);
+          branch.rotation.z = (i - 1.5) * 0.32;
+          group.add(branch);
+          for (var j = 0; j < 5; j++) {
+            var blossom = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6),
+              new THREE.MeshLambertMaterial({ color: j % 2 ? 0xf2a8bc : 0xffffff }));
+            blossom.position.set(
+              x + (i - 1.5) * (0.35 + j * 0.16),
+              y + 1.5 + j * 0.34, z + rand(-0.15, 0.15));
+            group.add(blossom);
+          }
+        }
+      }
+      umeVase(10.6, 1.98, 20);
+      umeVase(6.8, 2.02, 35.8);
+
+      // 小さな鏡餅（リビングのローテーブル）
+      (function miniKagami() {
+        var dai = box(1.5, 0.14, 1.5, 0x8a5a2b);
+        dai.position.set(7.6, 1.34, 7);
+        group.add(dai);
+        var lower = new THREE.Mesh(new THREE.SphereGeometry(0.62, 18, 12),
+          new THREE.MeshLambertMaterial({ color: 0xfffaf0 }));
+        lower.scale.y = 0.52; lower.position.set(7.6, 1.68, 7);
+        group.add(lower);
+        var upper = new THREE.Mesh(new THREE.SphereGeometry(0.43, 18, 12),
+          new THREE.MeshLambertMaterial({ color: 0xfffaf0 }));
+        upper.scale.y = 0.55; upper.position.set(7.6, 2.0, 7);
+        group.add(upper);
+        var mikan = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 10),
+          new THREE.MeshLambertMaterial({ color: 0xff8500 }));
+        mikan.position.set(7.6, 2.42, 7);
+        group.add(mikan);
+      })();
     }
 
     // 家具（配置は毎ゲーム少しランダム。裏側も作り込む）
@@ -1124,20 +1282,59 @@
     blobShadow.rotation.x = -Math.PI / 2;
     scene.add(blobShadow);
 
-    // クラブ
+    // 羽子板（クラブの代わり）
     var clubPivot = new THREE.Group();
     clubPivot.position.set(0.95, 2.5, 0);
-    (function buildClub() {
-      var shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 2.5, 8),
-        new THREE.MeshLambertMaterial({ color: 0xc0c6cc }));
-      shaft.position.y = -1.25;
-      var grip = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.7, 8),
-        new THREE.MeshLambertMaterial({ color: 0x333a40 }));
-      grip.position.y = -0.35;
-      var head = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.34, 0.5),
-        new THREE.MeshLambertMaterial({ color: 0xe86a00 }));
-      head.position.set(0, -2.52, 0.12);
-      clubPivot.add(shaft); clubPivot.add(grip); clubPivot.add(head);
+    (function buildHagoita() {
+      // 羽子板の絵柄（ミカンと松と迎春）
+      var cv = document.createElement('canvas');
+      cv.width = 256; cv.height = 384;
+      var c = cv.getContext('2d');
+      c.fillStyle = '#fdf6e0'; c.fillRect(0, 0, 256, 384);
+      c.strokeStyle = '#c73e1d'; c.lineWidth = 16; c.strokeRect(8, 8, 240, 368);
+      c.strokeStyle = '#e8a13a'; c.lineWidth = 5; c.strokeRect(28, 28, 200, 328);
+      // 松
+      c.strokeStyle = '#2e6b34'; c.lineWidth = 7;
+      for (var i = 0; i < 7; i++) {
+        c.beginPath();
+        c.moveTo(52, 320);
+        c.quadraticCurveTo(40 + i * 8, 250, 30 + i * 16, 205 - Math.abs(i - 3) * 10);
+        c.stroke();
+      }
+      // ミカン
+      c.fillStyle = '#ff8500';
+      c.beginPath(); c.arc(150, 150, 62, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#ffa53a';
+      c.beginPath(); c.arc(128, 128, 26, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#2e8b3a';
+      c.beginPath(); c.ellipse(178, 88, 34, 15, -0.5, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#5a3d24'; c.fillRect(144, 78, 11, 24);
+      // 迎春
+      c.fillStyle = '#2e2a24';
+      c.font = '900 64px serif';
+      c.textAlign = 'center';
+      c.fillText('迎', 196, 268);
+      c.fillText('春', 196, 338);
+      var faceTex = new THREE.CanvasTexture(cv);
+      var board = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.58, 0.58, 0.13, 24),
+        [new THREE.MeshLambertMaterial({ color: 0x8a5a2b }),
+         new THREE.MeshLambertMaterial({ map: faceTex }),
+         new THREE.MeshLambertMaterial({ map: faceTex })]);
+      board.rotation.x = Math.PI / 2;
+      board.scale.set(0.88, 1, 1.5);
+      board.position.y = -1.5;
+      // 柄（赤い紐巻き）
+      var handle = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.1, 1.25, 10),
+        new THREE.MeshLambertMaterial({ color: 0xa8763e }));
+      handle.position.y = -0.62;
+      clubPivot.add(board); clubPivot.add(handle);
+      for (var bi = 0; bi < 4; bi++) {
+        var band = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.105, 0.09, 10),
+          new THREE.MeshLambertMaterial({ color: 0xc73e1d }));
+        band.position.y = -0.25 - bi * 0.24;
+        clubPivot.add(band);
+      }
       clubPivot.scale.set(0.82, 0.82, 0.82);
       clubPivot.rotation.order = 'YXZ'; // 向き（ヨー）のあとスイング（ピッチ）
       clubPivot.rotation.z = 0.32;
@@ -1296,7 +1493,7 @@
       var right = new THREE.Vector3(-dir.z, 0, -dir.x); // 画面の右側
       clubPivot.position.set(
         ball.pos.x + right.x * 0.72,
-        ball.pos.y + 0.2,
+        ball.pos.y + 0.95,
         ball.pos.z + right.z * 0.72);
       clubPivot.rotation.y = -aimDeg * Math.PI / 180;
     }
