@@ -1135,7 +1135,7 @@
       chargeStartTime = performance.now();
       power = 0;
       Sound.chargeStart();
-      hintEl.textContent = '離すとショット！ 赤ゾーンは破裂注意⚠️';
+      hintEl.textContent = '離すとショット！ 強く殴りすぎると破裂⚠️';
     }
     function releaseCharge() {
       if (state !== 'charging') return;
@@ -1172,7 +1172,7 @@
       camShake = 0.55;
       Sound.burst();
       showMsg('💥 破裂！', 1600);
-      hintEl.textContent = '溜めすぎた…！';
+      hintEl.textContent = '強く殴りすぎた…！';
       // 破裂したらそこで終了。到達していた地点が記録になる
       results.push({ gain: 0, reached: reached, burst: true, damageAfter: damage });
       updateHud();
@@ -1668,10 +1668,7 @@
           }
           // クラブのバックスイング
           clubPivot.rotation.x = 0.12 + (power / 100) * 1.5;
-          if (power >= burstThreshold) {
-            mikanGroup.scale.set(1, 1, 1);
-            doBurst();
-          }
+          // 溜めている間は破裂しない。強く殴った瞬間に破裂する
         } else {
           mikanGroup.position.copy(shotStartPos);
           mikanGroup.scale.set(1, 1, 1);
@@ -1691,7 +1688,9 @@
         if (!launched && swingT >= 0.17) {
           launched = true;
           mikanGroup.scale.set(1, 1, 1);
-          launchBall();
+          // 殴る強さが破裂ラインを超えていたら、打った瞬間に破裂する
+          if (swingPower >= burstThreshold) doBurst();
+          else launchBall();
         }
       }
 
