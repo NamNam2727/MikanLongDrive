@@ -38,7 +38,7 @@
   document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
 
   // ================= 定数（Museが決めた既定値） =================
-  var BALLS_PER_GAME = 3;          // 3球勝負
+  var BALLS_PER_GAME = 3;          // 3打勝負
   var DANGER_START = 82;           // パワーメーターの危険ゾーン開始（傷むほど手前に広がる）
   var BURST_MIN = 91, BURST_MAX = 98; // 破裂するパワーはこの範囲で毎球ランダム（正確な値は非表示）
   var CHARGE_SECONDS = 2.4;        // 0→100まで溜まる時間
@@ -210,7 +210,7 @@
       '<div id="mld-root">' +
       '<div id="mld-canvas"></div>' +
       '<div class="mld-hud">' +
-      '<div class="mld-chip" id="mld-balls">🍊🍊🍊<br>合計 0m</div>' +
+      '<div class="mld-chip" id="mld-balls">🍊🍊🍊<br>現在地 0m</div>' +
       '<div class="mld-chip" id="mld-wind"><span id="mld-wind-arrow">↑</span> <span id="mld-wind-text">風 0m/s</span></div>' +
       '<button class="mld-chip" id="mld-mute">🔊</button>' +
       '</div>' +
@@ -225,13 +225,14 @@
       '</div>' +
       '<div class="mld-overlay" id="mld-title-overlay"><div class="mld-card">' +
       '<p class="mld-title">🍊 みかん<br>ロングドライブ</p>' +
-      '<div class="mld-sub">鏡餅ティーから、飛距離勝負！</div>' +
+      '<div class="mld-sub">和室の床の間から、里山の向こうへ！</div>' +
       '<div class="mld-howto">' +
       '👆 画面を左右にスライドして狙う<br>' +
       '🔘「打つ」を長押しでパワーを溜めて、離してショット<br>' +
-      '⚠️ 赤いゾーンで溜めすぎるとミカンが破裂して0m！<br>' +
-      '🌬️ 風と地形は毎球ランダム。3球の合計距離で勝負<br>' +
-      '🍊 同じミカンを3球使う。打つほど傷んで、破裂しやすくなる！' +
+      '⚠️ 赤いゾーンで溜めすぎるとミカンが破裂！<br>' +
+      '🌬️ 地形と風はランダム。止まった場所から次のショット<br>' +
+      '🍊 同じミカンを3打で、スタートからなるべく遠くへ！<br>' +
+      '💥 打つほど傷んで破裂しやすくなる。破裂したらそこで終了' +
       '</div>' +
       '<button class="mld-big-btn" id="mld-start-btn">スタート</button>' +
       '</div></div>' +
@@ -256,7 +257,7 @@
 
     var scene = new THREE.Scene();
     scene.background = new THREE.Color(0x8fd3f4);
-    scene.fog = new THREE.Fog(0xa8dcf5, 140, 460);
+    scene.fog = new THREE.Fog(0xa8dcf5, 170, 620);
 
     var camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 900);
     camera.position.set(0, 5.4, -13);
@@ -290,14 +291,14 @@
         1.35 * Math.sin(z * 0.047 + t.p3 + x * 0.018) +
         0.65 * Math.sin(x * 0.085 + t.p4) * Math.sin(z * 0.066 + t.p1)
       );
-      h -= t.trend * Math.min(Math.max(z, 0), 320);
+      h -= t.trend * Math.min(Math.max(z, 0), 820);
       // ティー周辺は平らに
       var flat = smoothstep(6, 34, z);
       h *= flat;
       // 左右の端は谷の壁のように持ち上げる
       h += smoothstep(27, 58, Math.abs(x)) * 7 * flat;
       // 奥の果て
-      h += smoothstep(360, 440, z) * 10;
+      h += smoothstep(880, 980, z) * 14;
       return h;
     }
 
@@ -321,7 +322,7 @@
       var group = terrain.group;
 
       // 地面メッシュ（頂点カラー）
-      var W = 140, L = 480, SX = 70, SZ = 200, Z0 = -35;
+      var W = 140, L = 1040, SX = 70, SZ = 340, Z0 = -35;
       var geo = new THREE.PlaneGeometry(W, L, SX, SZ);
       geo.rotateX(-Math.PI / 2);
       var pos = geo.attributes.position;
@@ -348,7 +349,7 @@
       group.add(ground);
 
       // 距離ラインと標識（50mごと）
-      for (var d = 50; d <= 350; d += 50) {
+      for (var d = 50; d <= 850; d += 50) {
         var pts = [];
         for (var lx = -17; lx <= 17; lx += 2) {
           pts.push(new THREE.Vector3(lx, groundHeight(lx, d) + 0.07, d));
@@ -362,7 +363,7 @@
       }
 
       // 木（左右のラフのみ。フェアウェイには置かない）
-      var treeCount = 120;
+      var treeCount = 240;
       var coneGeo = new THREE.ConeGeometry(1.7, 5.4, 7);
       var trunkGeo = new THREE.CylinderGeometry(0.22, 0.3, 1.4, 6);
       var cones = new THREE.InstancedMesh(coneGeo,
@@ -372,7 +373,7 @@
       var m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), pv = new THREE.Vector3();
       for (var ti = 0; ti < treeCount; ti++) {
         var side = Math.random() < 0.5 ? -1 : 1;
-        var tx = side * rand(21, 60), tz = rand(-18, 405);
+        var tx = side * rand(21, 60), tz = rand(-18, 920);
         var s = rand(0.75, 1.7);
         var ty = groundHeight(tx, tz);
         sc.set(s, s, s);
@@ -384,12 +385,12 @@
       group.add(cones); group.add(trunks);
 
       // 岩
-      var rockCount = 26;
+      var rockCount = 48;
       var rocks = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.9, 0),
         new THREE.MeshLambertMaterial({ color: 0x9aa0a3 }), rockCount);
       for (var ri = 0; ri < rockCount; ri++) {
         var rside = Math.random() < 0.5 ? -1 : 1;
-        var rx = rside * rand(19, 52), rz = rand(0, 380);
+        var rx = rside * rand(19, 52), rz = rand(0, 880);
         var rs = rand(0.5, 1.6);
         q.setFromEuler(new THREE.Euler(rand(0, 3), rand(0, 3), rand(0, 3)));
         sc.set(rs, rs * 0.75, rs);
@@ -398,6 +399,31 @@
       }
       q.identity();
       group.add(rocks);
+
+      // 里山の山並み（雪をかぶった山が両側と奥に連なる）
+      var mountainMat = new THREE.MeshLambertMaterial({ color: 0x6d8aa8 });
+      var snowMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+      for (var mi = 0; mi < 16; mi++) {
+        var mside = mi % 2 === 0 ? -1 : 1;
+        var mx = mside * rand(105, 175);
+        var mz = -40 + mi * 62 + rand(-18, 18);
+        var mh = rand(38, 78), mr = rand(34, 58);
+        var mountain = new THREE.Mesh(new THREE.ConeGeometry(mr, mh, 7), mountainMat);
+        mountain.position.set(mx, mh / 2 - 4, mz);
+        mountain.rotation.y = rand(0, Math.PI);
+        group.add(mountain);
+        var snow = new THREE.Mesh(new THREE.ConeGeometry(mr * 0.34, mh * 0.34, 7), snowMat);
+        snow.position.set(mx, mh - 4 - mh * 0.17, mz);
+        snow.rotation.y = mountain.rotation.y;
+        group.add(snow);
+      }
+      // 奥の正面にも大きな山
+      var farMountain = new THREE.Mesh(new THREE.ConeGeometry(150, 120, 8), mountainMat);
+      farMountain.position.set(0, 52, 1080);
+      group.add(farMountain);
+      var farSnow = new THREE.Mesh(new THREE.ConeGeometry(51, 41, 8), snowMat);
+      farSnow.position.set(0, 92, 1080);
+      group.add(farSnow);
 
       scene.add(group);
     }
@@ -439,7 +465,7 @@
           s.scale.y = 0.55;
           g.add(s);
         }
-        g.position.set(rand(-90, 90), rand(42, 72), rand(-30, 420));
+        g.position.set(rand(-90, 90), rand(42, 72), rand(-30, 900));
         scene.add(g);
         clouds.push(g);
       }
@@ -520,9 +546,120 @@
         new THREE.MeshLambertMaterial({ color: 0xa06a35 }));
       daiTop.position.y = 0.4;
       kagami.add(dai); kagami.add(daiTop); kagami.add(lower); kagami.add(upper);
+      kagami.position.y = 0.36; // 床の間の板の上に置く
       scene.add(kagami);
     })();
-    var TEE_POS = new THREE.Vector3(0, 2.32, 0);
+    var TEE_POS = new THREE.Vector3(0, 2.68, 0);
+
+    // ---------- 和室の床の間（鏡餅のある場所） ----------
+    (function buildTokonoma() {
+      var wallMat = new THREE.MeshLambertMaterial({ color: 0xe8dcc4 });
+      var woodMat = new THREE.MeshLambertMaterial({ color: 0x6b4a2a });
+      var darkWoodMat = new THREE.MeshLambertMaterial({ color: 0x4a3220 });
+
+      // 床の間の奥の壁と左右の壁
+      // 奥の壁はカメラの後ろ（床の間の額縁のように柱と鴨居で見せる）
+      var backWall = new THREE.Mesh(new THREE.BoxGeometry(17, 11, 0.4), wallMat);
+      backWall.position.set(0, 5.5, -18);
+      scene.add(backWall);
+      [-8.5, 8.5].forEach(function (x) {
+        var sideWall = new THREE.Mesh(new THREE.BoxGeometry(0.4, 11, 20), wallMat);
+        sideWall.position.set(x, 5.5, -8);
+        scene.add(sideWall);
+      });
+      // 床の間の床（一段上がった板の間）
+      var alcoveFloor = new THREE.Mesh(new THREE.BoxGeometry(13, 0.36, 7.5), woodMat);
+      alcoveFloor.position.set(0, 0.18, -1.2);
+      scene.add(alcoveFloor);
+      // 床柱と鴨居
+      [-4.15, 4.15].forEach(function (x) {
+        var pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.34, 9.5, 10), darkWoodMat);
+        pillar.position.set(x, 4.75, 1.6);
+        scene.add(pillar);
+      });
+      var lintel = new THREE.Mesh(new THREE.BoxGeometry(10.4, 0.45, 0.6), darkWoodMat);
+      lintel.position.set(0, 9.7, 1.6);
+      scene.add(lintel);
+
+      // 掛け軸「迎春」
+      var scrollCv = document.createElement('canvas');
+      scrollCv.width = 256; scrollCv.height = 640;
+      var sc2 = scrollCv.getContext('2d');
+      sc2.fillStyle = '#f7f1de'; sc2.fillRect(0, 0, 256, 640);
+      sc2.fillStyle = '#a8b89a'; sc2.fillRect(0, 0, 256, 70); sc2.fillRect(0, 570, 256, 70);
+      sc2.strokeStyle = '#7a8a6a'; sc2.lineWidth = 6;
+      sc2.strokeRect(18, 88, 220, 464);
+      sc2.fillStyle = '#2e2a24';
+      sc2.font = '900 150px serif';
+      sc2.textAlign = 'center';
+      sc2.fillText('迎', 128, 270);
+      sc2.fillText('春', 128, 450);
+      // ミカンの落款
+      sc2.fillStyle = '#ff7b00';
+      sc2.beginPath(); sc2.arc(196, 510, 26, 0, Math.PI * 2); sc2.fill();
+      sc2.fillStyle = '#2e8b3a';
+      sc2.beginPath(); sc2.ellipse(210, 486, 16, 8, -0.5, 0, Math.PI * 2); sc2.fill();
+      var scroll = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 4.75),
+        new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(scrollCv) }));
+      scroll.position.set(3.25, 4.9, 0.1);
+      scroll.rotation.y = Math.PI; // カメラ側を向く
+      scene.add(scroll);
+      var scrollRod = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 2.2, 8), darkWoodMat);
+      scrollRod.rotation.z = Math.PI / 2;
+      scrollRod.position.set(3.25, 2.48, 0.15);
+      scene.add(scrollRod);
+
+      // 花瓶と松の枝（床の間の右側）
+      var vase = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.5, 1.25, 12),
+        new THREE.MeshLambertMaterial({ color: 0x3a5a7a }));
+      vase.position.set(-3.25, 0.98, 0.1);
+      scene.add(vase);
+      for (var bi = 0; bi < 5; bi++) {
+        var branch = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.06, 2.3, 6), darkWoodMat);
+        branch.position.set(-3.25 + (bi - 2) * 0.24, 2.5, 0.1);
+        branch.rotation.z = (bi - 2) * 0.34;
+        scene.add(branch);
+        var pineBall = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 8),
+          new THREE.MeshLambertMaterial({ color: 0x2e6b34 }));
+        pineBall.position.set(-3.25 + (bi - 2) * 0.72, 3.55 - Math.abs(bi - 2) * 0.22, 0.1);
+        pineBall.scale.y = 0.75;
+        scene.add(pineBall);
+      }
+
+      // 畳（床の間の手前、庭へ続く）
+      var tatamiMat = new THREE.MeshLambertMaterial({ color: 0xc9bd8a });
+      var tatamiEdgeMat = new THREE.MeshLambertMaterial({ color: 0x3d5a3a });
+      for (var tx = -1; tx <= 1; tx++) {
+        for (var tz = 0; tz < 2; tz++) {
+          var tatami = new THREE.Mesh(new THREE.BoxGeometry(3.9, 0.14, 2.6), tatamiMat);
+          tatami.position.set(tx * 4.05, 0.07, 2.4 + tz * 2.75);
+          scene.add(tatami);
+          var edge = new THREE.Mesh(new THREE.BoxGeometry(3.98, 0.15, 0.18), tatamiEdgeMat);
+          edge.position.set(tx * 4.05, 0.07, 2.4 + tz * 2.75 - 1.3);
+          scene.add(edge);
+        }
+      }
+      // 障子（左右に開け放たれている）
+      [-7.6, 7.6].forEach(function (x) {
+        var shoji = new THREE.Group();
+        var paper = new THREE.Mesh(new THREE.BoxGeometry(0.12, 6.4, 3.4),
+          new THREE.MeshLambertMaterial({ color: 0xfdf8ec }));
+        paper.position.y = 3.2;
+        shoji.add(paper);
+        for (var gi = 0; gi <= 4; gi++) {
+          var bar = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.09, 3.4), woodMat);
+          bar.position.y = 0.4 + gi * 1.45;
+          shoji.add(bar);
+        }
+        for (var gj = 0; gj <= 2; gj++) {
+          var vbar = new THREE.Mesh(new THREE.BoxGeometry(0.16, 6.4, 0.09), woodMat);
+          vbar.position.set(0, 3.2, -1.7 + gj * 1.7);
+          shoji.add(vbar);
+        }
+        shoji.position.set(x, 0, 3.2);
+        scene.add(shoji);
+      });
+    })();
 
     // 影（丸い影を地面に落とす）
     var blobShadow = new THREE.Mesh(new THREE.CircleGeometry(0.55, 20),
@@ -714,9 +851,9 @@
     var crackleTimer = 0;
     var msgTimer = null;
 
-    function totalDistance() {
-      return results.reduce(function (s, r) { return s + r.distance; }, 0);
-    }
+    var shotStartPos = TEE_POS.clone(); // このショットの開始位置
+    var reached = 0; // スタートからの到達距離（スコア）
+    function totalDistance() { return reached; }
     function updateHud() {
       var icons = '';
       for (var i = 0; i < BALLS_PER_GAME; i++) {
@@ -724,7 +861,7 @@
         else if (i === ballIndex && state !== 'title') icons += '🟠';
         else icons += '⚪';
       }
-      ballsEl.innerHTML = icons + '<br>合計 ' + Math.floor(totalDistance()) + 'm' +
+      ballsEl.innerHTML = icons + '<br>現在地 ' + Math.floor(reached) + 'm' +
         '<br>🍊状態 ' + conditionLabel();
       var label;
       if (wind.speed < 0.8) label = 'ほぼ無風';
@@ -763,12 +900,13 @@
         x: Math.sin(angle) * speed,
         z: Math.cos(angle) * speed,
         speed: speed,
-        angleDeg: angle * 180 / Math.PI
+        angleDeg: -angle * 180 / Math.PI // 画面の右は-X方向
       };
     }
 
     function resetBallToTee() {
-      ball.pos.copy(TEE_POS);
+      shotStartPos.copy(TEE_POS);
+      ball.pos.copy(shotStartPos);
       ball.vel.set(0, 0, 0);
       ball.rolling = false;
       ball.carry = null;
@@ -777,7 +915,7 @@
       ball.stemBumpCooldown = 0;
       ball.hopT = 0;
       mikanGroup.visible = true;
-      mikanGroup.position.copy(TEE_POS);
+      mikanGroup.position.copy(ball.pos);
       mikanGroup.quaternion.identity();
       mikanGroup.scale.set(1, 1, 1);
       setCrackStage(baseCrackStage()); // 傷みは治らない
@@ -793,6 +931,38 @@
       burstThreshold = burstBase - damage * 0.16;
       clubPivot.visible = true;
       clubPivot.rotation.x = 0.12;
+      clubPivot.position.set(ball.pos.x - 0.95, ball.pos.y + 0.2, ball.pos.z);
+    }
+
+    // 止まった場所から次のショットを打つ（ミカンはそのまま、傷みもそのまま）
+    function setupNextShot() {
+      shotStartPos.copy(ball.pos);
+      ball.vel.set(0, 0, 0);
+      ball.rolling = false;
+      ball.carry = null;
+      ball.flightTime = 0;
+      ball.restTime = 0;
+      ball.stemBumpCooldown = 0;
+      ball.hopT = 0;
+      trailPoints = [];
+      trailLine.geometry.dispose();
+      trailLine.geometry = new THREE.BufferGeometry();
+      particles = [];
+      power = 0;
+      setPowerMeter(0);
+      aimDeg = 0;
+      burstThreshold = burstBase - damage * 0.16;
+      clubPivot.visible = true;
+      clubPivot.rotation.x = 0.12;
+      clubPivot.position.set(ball.pos.x - 0.95, ball.pos.y + 0.2, ball.pos.z);
+      newWind();
+      state = 'aim';
+      bottomEl.style.display = 'block';
+      hitBtn.disabled = false;
+      hintEl.textContent = 'ここから' + (ballIndex + 1) + '打目！スライドで狙い、「打つ」長押し！';
+      aimLabel.textContent = '◀ 狙い ▶';
+      liveEl.style.opacity = '0';
+      updateHud();
     }
 
     function setupShot() {
@@ -814,11 +984,12 @@
       ballIndex = 0;
       results = [];
       damage = 0;
+      reached = 0;
       burstBase = rand(BURST_MIN, BURST_MAX);
       $('mld-title-overlay').style.display = 'none';
       $('mld-result-overlay').style.display = 'none';
       setupShot();
-      showMsg('1球目！', 1100);
+      showMsg('1打目！', 1100);
     }
 
     // ---------- ショット ----------
@@ -861,24 +1032,23 @@
       burstT = 0;
       hitBtn.disabled = true;
       mikanGroup.visible = false;
-      spawnParticles(TEE_POS, 300, 7.5, 8.5, JUICE_COLORS, 2.4);
-      spawnPeels(TEE_POS);
+      spawnParticles(shotStartPos, 300, 7.5, 8.5, JUICE_COLORS, 2.4);
+      spawnPeels(shotStartPos);
       camShake = 0.55;
       Sound.burst();
       showMsg('💥 破裂！', 1600);
       hintEl.textContent = '溜めすぎた…！';
-      results.push({ distance: 0, carry: 0, burst: true, damageAfter: 0 });
-      damage = 0; // 破裂したミカンは終わり。次の球は新しいミカン
-      burstBase = rand(BURST_MIN, BURST_MAX);
+      // 破裂したらそこで終了。到達していた地点が記録になる
+      results.push({ gain: 0, reached: reached, burst: true, damageAfter: damage });
       updateHud();
     }
     function launchBall() {
       var v = 13 + swingPower * 0.52;
       var elev = LAUNCH_ELEV_DEG * Math.PI / 180;
       var aim = aimDeg * Math.PI / 180;
-      ball.pos.copy(TEE_POS);
+      ball.pos.copy(shotStartPos);
       ball.vel.set(
-        Math.sin(aim) * Math.cos(elev) * v,
+        -Math.sin(aim) * Math.cos(elev) * v,
         Math.sin(elev) * v,
         Math.cos(aim) * Math.cos(elev) * v
       );
@@ -891,17 +1061,22 @@
       liveEl.style.opacity = '1';
       hintEl.textContent = swingPower >= dangerStart() ? 'ギリギリを攻めた…！' : '';
       Sound.hit(swingPower);
-      spawnParticles(TEE_POS, 26, 2.2, 2.6, JUICE_COLORS, 0.8);
+      spawnParticles(shotStartPos, 26, 2.2, 2.6, JUICE_COLORS, 0.8);
       if (swingPower >= 88) showMsg('攻めた！', 900);
     }
 
     function finishShot() {
       var dist = Math.max(0, ball.pos.z);
       var carry = ball.carry === null ? dist : Math.max(0, ball.carry);
+      var gain = dist - Math.max(0, shotStartPos.z);
+      reached = dist;
       // 強く打つほど・着地の衝撃でミカンは傷んでいく（治らない）
       var wear = Math.max(3, (ball.shotPower - 55) * 0.45);
       damage = Math.min(90, damage + wear);
-      results.push({ distance: dist, carry: carry, burst: false, damageAfter: damage });
+      results.push({
+        gain: gain, reached: dist, carryGain: carry - Math.max(0, shotStartPos.z),
+        burst: false, damageAfter: damage
+      });
       setCrackStage(baseCrackStage());
       updateHud();
       state = 'shotResult';
@@ -911,24 +1086,24 @@
 
     function showShotResult() {
       var r = results[results.length - 1];
-      var isLast = results.length >= BALLS_PER_GAME;
+      var isLast = r.burst || results.length >= BALLS_PER_GAME;
       var html;
       if (r.burst) {
-        html = '<div class="mld-result-num">💥 0m</div>' +
-          '<div class="mld-result-detail">' + results.length + '球目は破裂してしまった…</div>';
+        html = '<div class="mld-result-num">💥 破裂！</div>' +
+          '<div class="mld-result-detail">' + results.length + '打目でミカンが破裂してしまった…<br>' +
+          '到達地点 ' + Math.floor(r.reached) + 'm が記録になる</div>';
       } else {
-        html = '<div class="mld-result-num">' + Math.floor(r.distance) + 'm</div>' +
-          '<div class="mld-result-detail">' + results.length + '球目 ／ 着地 ' +
-          Math.floor(r.carry) + 'm ＋ 転がり ' + Math.floor(Math.max(0, r.distance - r.carry)) + 'm</div>';
+        html = '<div class="mld-result-num">' + Math.floor(r.reached) + 'm</div>' +
+          '<div class="mld-result-detail">' + results.length + '打目 ＋' + Math.floor(r.gain) + 'm' +
+          '（着地まで ' + Math.floor(r.carryGain) + 'm ＋ 転がり ' +
+          Math.floor(Math.max(0, r.gain - r.carryGain)) + 'm）</div>';
       }
-      html += '<div class="mld-result-detail">ここまでの合計 ' + Math.floor(totalDistance()) + 'm</div>';
       if (!isLast) {
-        html += '<div class="mld-result-detail">🍊 ミカンの状態：' +
-          (r.burst ? '破裂したので次は新しいミカン' : conditionLabel() + '（傷むほど破裂しやすい）') +
-          '</div>';
+        html += '<div class="mld-result-detail">🍊 ミカンの状態：' + conditionLabel() +
+          '（傷むほど破裂しやすい）<br>止まった場所から' + (results.length + 1) + '打目！</div>';
       }
       html += '<button class="mld-big-btn" id="mld-next-btn">' +
-        (isLast ? '結果を見る' : '次の球へ') + '</button>';
+        (isLast ? '結果を見る' : '次のショットへ') + '</button>';
       $('mld-result-card').innerHTML = html;
       bottomEl.style.display = 'none';
       $('mld-result-overlay').style.display = 'flex';
@@ -938,8 +1113,8 @@
         if (isLast) showFinal();
         else {
           ballIndex++;
-          setupShot();
-          showMsg((ballIndex + 1) + '球目！', 1100);
+          setupNextShot();
+          showMsg((ballIndex + 1) + '打目！', 1100);
         }
       });
     }
@@ -948,17 +1123,18 @@
       state = 'final';
       var total = Math.floor(totalDistance());
       var rows = results.map(function (r, i) {
-        return (i + 1) + '球目：' + (r.burst ? '💥 破裂 0m' : Math.floor(r.distance) + 'm');
+        return (i + 1) + '打目：' + (r.burst ? '💥 破裂' :
+          '＋' + Math.floor(r.gain) + 'm → ' + Math.floor(r.reached) + 'm地点');
       }).join('<br>');
       var comment;
-      if (total >= 780) comment = '🏆 神業！ミカンの限界を見た！';
-      else if (total >= 720) comment = '🎉 すごい！ギリギリの達人！';
-      else if (total >= 640) comment = '👏 ナイスドライブ！';
-      else if (total >= 520) comment = '🍊 いい感じ。もっと攻められるかも？';
-      else if (total >= 300) comment = '🌱 安全運転。赤ゾーンを攻めてみよう';
-      else comment = '💥 破裂祭り…！次は少し控えめに';
+      if (total >= 820) comment = '🏆 神業！里山を越えた！';
+      else if (total >= 760) comment = '🎉 すごい！ギリギリの達人！';
+      else if (total >= 690) comment = '👏 ナイスドライブ！';
+      else if (total >= 580) comment = '🍊 いい感じ。もっと攻められるかも？';
+      else if (total >= 380) comment = '🌱 安全運転。赤ゾーンを攻めてみよう';
+      else comment = '💥 早々に破裂…！次は少し控えめに';
       $('mld-result-card').innerHTML =
-        '<div class="mld-sub" style="margin-bottom:2px">合計飛距離</div>' +
+        '<div class="mld-sub" style="margin-bottom:2px">最終到達距離</div>' +
         '<div class="mld-result-num">' + total + 'm</div>' +
         '<div class="mld-score-rows">' + rows + '</div>' +
         '<div class="mld-comment">' + comment + '</div>' +
@@ -980,6 +1156,7 @@
         ballIndex = 0;
         results = [];
         damage = 0;
+        reached = 0;
         buildTerrain();
         newWind();
         resetBallToTee();
@@ -1110,8 +1287,13 @@
         stiff = state === 'flight' ? 4.2 : 2.0;
       } else {
         var aimRad = aimDeg * Math.PI / 180;
-        targetPos = new THREE.Vector3(-Math.sin(aimRad) * 5, 5.4, -13);
-        targetLook = new THREE.Vector3(Math.sin(aimRad) * 34, 1.6, 34);
+        var bp = ball.pos;
+        targetPos = new THREE.Vector3(
+          bp.x + Math.sin(aimRad) * 5,
+          Math.max(bp.y + 3.4, groundHeight(bp.x, bp.z) + 4.6),
+          bp.z - 13);
+        targetLook = new THREE.Vector3(
+          bp.x - Math.sin(aimRad) * 34, bp.y + 0.4, bp.z + 34);
         stiff = 3.6;
       }
       var t = 1 - Math.exp(-stiff * dt);
@@ -1206,18 +1388,19 @@
         c.position.z += wind.z * 0.55 * dt;
         if (c.position.x > 120) c.position.x = -120;
         if (c.position.x < -120) c.position.x = 120;
-        if (c.position.z > 450) c.position.z = -40;
-        if (c.position.z < -50) c.position.z = 440;
+        if (c.position.z > 950) c.position.z = -40;
+        if (c.position.z < -50) c.position.z = 940;
       });
 
       if (state === 'aim' || state === 'charging') {
         // 狙いの点線
         aimDots.visible = true;
-        aimDots.rotation.y = aimDeg * Math.PI / 180;
+        aimDots.position.set(ball.pos.x, 0, ball.pos.z);
+        aimDots.rotation.y = -aimDeg * Math.PI / 180;
         aimDots.children.forEach(function (d, i) {
           var wz = 4 + i * 3;
-          var wx = Math.sin(aimDeg * Math.PI / 180) * wz;
-          var zz = Math.cos(aimDeg * Math.PI / 180) * wz;
+          var wx = ball.pos.x - Math.sin(aimDeg * Math.PI / 180) * wz;
+          var zz = ball.pos.z + Math.cos(aimDeg * Math.PI / 180) * wz;
           d.position.y = groundHeight(wx, zz) + 0.35 + Math.sin(time * 4 - i * 0.7) * 0.09;
         });
         aimLabel.textContent = '狙い ' + (aimDeg === 0 ? 'まっすぐ' :
@@ -1231,9 +1414,9 @@
           // 危険ゾーンの予兆：震え・ヒビ・ミシミシ音
           var shakeAmp = power < 70 ? 0 : Math.pow((power - 70) / 30, 2) * 0.09;
           mikanGroup.position.set(
-            TEE_POS.x + rand(-1, 1) * shakeAmp,
-            TEE_POS.y + rand(-1, 1) * shakeAmp * 0.7,
-            TEE_POS.z + rand(-1, 1) * shakeAmp
+            shotStartPos.x + rand(-1, 1) * shakeAmp,
+            shotStartPos.y + rand(-1, 1) * shakeAmp * 0.7,
+            shotStartPos.z + rand(-1, 1) * shakeAmp
           );
           var swell = 1 + (power >= dangerStart() ? (power - dangerStart()) * 0.004 : 0);
           mikanGroup.scale.set(swell, swell, swell);
@@ -1254,7 +1437,7 @@
             doBurst();
           }
         } else {
-          mikanGroup.position.copy(TEE_POS);
+          mikanGroup.position.copy(shotStartPos);
           mikanGroup.scale.set(1, 1, 1);
           setCrackStage(baseCrackStage());
           clubPivot.rotation.x = 0.12 + Math.sin(time * 1.8) * 0.05;
@@ -1319,6 +1502,7 @@
       getWind: function () { return { x: wind.x, z: wind.z, speed: wind.speed }; },
       getPower: function () { return power; },
       getDamage: function () { return damage; },
+      getReached: function () { return reached; },
       getDangerStart: function () { return dangerStart(); },
       getBurstThreshold: function () { return burstThreshold; },
       getStemDirY: function () {
