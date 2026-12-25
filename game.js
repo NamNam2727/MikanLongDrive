@@ -2315,10 +2315,6 @@
         elevDeg = clamp(aimStartElev - (e.clientY - aimStartY) * 0.16, ELEV_MIN, ELEV_MAX);
         updateHud();
       }
-      if (e.pointerId === chargePointer && state === 'charging') {
-        // 溜めながらでも少しだけ狙いを直せる
-        aimDeg = wrapAim(chargeStartDeg + (e.clientX - chargeStartX) * 0.18);
-      }
     });
     function endAimPointer(e) {
       if (e.pointerId === aimPointer) aimPointer = null;
