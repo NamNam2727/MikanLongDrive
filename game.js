@@ -885,7 +885,7 @@
       // ---- リビング（洋室） ----
       (function living() {
         // ソファ（背もたれ・肘掛け・クッション、裏側も）
-        var sx = 9, sz = 1.5;
+        var sx = 10.4, sz = 2.3; // 障子から離して置く
         var seat = box(5.6, 1.3, 2.4, 0x5a7a9e);
         addObstacle(group, seat, sx, 0.95, sz, 5.6, 1.9, 2.4, 'ソファ');
         var back = box(5.6, 2.2, 0.7, 0x4a6a8e);
