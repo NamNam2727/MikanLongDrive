@@ -277,7 +277,7 @@
     // ---------- 家（室内コース） ----------
     // 食べ物の視点で見る、巨大な家。和室・洋室・キッチンなどを跨いで進む。
     // 間取り：西側 x[-9,3]／東側 x[3,15]、北から 和室・リビング / キッチン・ダイニング / 寝室・書斎
-    var ROOM = { minX: -9, maxX: 15, minZ: -6, maxZ: 38, ceiling: 10 };
+    var ROOM = { minX: -9, maxX: 15, minZ: -6, maxZ: 49, ceiling: 10 };
     var obstacles = []; // {minX,maxX,minY,maxY,minZ,maxZ,name,mesh,onHit,disabled}
     var fadeMeshes = []; // 当たり判定はないが視線を塞いだら透かす物（掛け軸など）
     var hangingLights = []; // 揺れる吊り下げ照明
@@ -504,6 +504,10 @@
       roomFloor(group, 'wood', 3, 15, 14, 26);     // ダイニング
       roomFloor(group, 'carpet', -9, 3, 26, 38);   // 寝室
       roomFloor(group, 'wood', 3, 15, 26, 38);     // 書斎
+      roomFloor(group, 'wood', -9, 15, 38, 41);    // 廊下
+      roomFloor(group, 'tile', -9, 0, 41, 49);     // 風呂
+      roomFloor(group, 'tile', 0, 6, 41, 49);      // トイレ・洗面
+      roomFloor(group, 'wood', 6, 15, 41, 49);     // 玄関
 
       // 外壁
       var W = ROOM.maxX - ROOM.minX, L = ROOM.maxZ - ROOM.minZ;
@@ -564,6 +568,22 @@
       wallSeg(group, -2, 26, 6, 26, 'plain');
       doorLintel(group, 6, 26, 9, 26);
       wallSeg(group, 9, 26, 15, 26, 'plain');
+      // 横 z=38（寝室・書斎から廊下へ）
+      wallSeg(group, -9, 38, -5.5, 38, 'plain');
+      doorLintel(group, -5.5, 38, -2.5, 38);
+      wallSeg(group, -2.5, 38, 8, 38, 'plain');
+      doorLintel(group, 8, 38, 11, 38);
+      wallSeg(group, 11, 38, 15, 38, 'plain');
+      // 横 z=41（廊下から風呂・トイレ・玄関へ）
+      wallSeg(group, -9, 41, -5.5, 41, 'plain');
+      doorLintel(group, -5.5, 41, -2.5, 41);
+      wallSeg(group, -2.5, 41, 1.5, 41, 'plain');
+      doorLintel(group, 1.5, 41, 4.5, 41);
+      wallSeg(group, 4.5, 41, 9, 41, 'plain');
+      doorLintel(group, 9, 41, 12, 41);
+      wallSeg(group, 12, 41, 15, 41, 'plain');
+      wallSeg(group, 0, 41, 0, 49, 'plain');
+      wallSeg(group, 6, 41, 6, 49, 'plain');
 
       // 天井と梁
       var ceiling = new THREE.Mesh(new THREE.BoxGeometry(W + 1, 0.35, L + 1),
@@ -583,6 +603,10 @@
       hangingLight(group, 9, 20);
       hangingLight(group, -3, 32);
       hangingLight(group, 9, 32);
+      hangingLight(group, 3, 39.5);
+      hangingLight(group, -4.5, 45);
+      hangingLight(group, 3, 45);
+      hangingLight(group, 10.5, 45);
 
       buildFurniture(group);
       buildNewYearDecor(group);
@@ -728,6 +752,23 @@
       garland(3.4, -5.6, 14.6, -5.6);
       garland(-8.6, 25.6, 2.6, 25.6);
       garland(3.4, 37.6, 14.6, 37.6);
+
+      // 廊下のランナーマットと額縁
+      var runner = box(20, 0.07, 1.9, 0x7a3a5a);
+      runner.position.set(3, 0.04, 39.5);
+      group.add(runner);
+      [-6, 3, 12].forEach(function (x) {
+        var frame = box(1.7, 2.2, 0.12, 0x5a3d24);
+        frame.position.set(x, 5.2, 38.25);
+        group.add(frame);
+        var art = box(1.4, 1.9, 0.06, 0xf2e8d8);
+        art.position.set(x, 5.2, 38.34);
+        group.add(art);
+        var sun = cyl(0.42, 0.42, 0.08, 0xc73e1d, 16);
+        sun.rotation.x = Math.PI / 2;
+        sun.position.set(x, 5.55, 38.4);
+        group.add(sun);
+      });
 
       // 梅の枝の花瓶（ダイニングテーブルと机の上）
       function umeVase(x, y, z) {
@@ -1086,6 +1127,102 @@
         var kotatsuTop = box(3.7, 0.22, 3.7, wood);
         kotatsuTop.position.set(cx, 1.42, cz);
         group.add(kotatsuTop);
+      })();
+      // ---- 風呂 ----
+      (function bath() {
+        var tub = box(6.4, 2.0, 3.6, 0xf2f6f8);
+        addObstacle(group, tub, -5.2, 1.0, 46.8, 6.4, 2.0, 3.6, '風呂');
+        var water = box(5.8, 0.18, 3.0, 0x7ec8e8);
+        water.position.set(-5.2, 1.95, 46.8);
+        group.add(water);
+        var duck = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 10),
+          new THREE.MeshLambertMaterial({ color: 0xffd23a }));
+        duck.position.set(-6.6, 2.25, 46.4);
+        group.add(duck);
+        var duckHead = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 10),
+          new THREE.MeshLambertMaterial({ color: 0xffd23a }));
+        duckHead.position.set(-6.6, 2.72, 46.15);
+        group.add(duckHead);
+        var beak = box(0.34, 0.12, 0.3, 0xff8500);
+        beak.position.set(-6.6, 2.68, 45.85);
+        group.add(beak);
+        var showerHead = cyl(0.42, 0.2, 0.35, 0xc0c6cc, 12);
+        showerHead.position.set(-8.2, 6.4, 43);
+        group.add(showerHead);
+        var showerPipe = cyl(0.07, 0.07, 4.6, 0xc0c6cc, 8);
+        showerPipe.position.set(-8.55, 4.2, 43);
+        group.add(showerPipe);
+        var stool = cyl(0.75, 0.85, 0.85, 0xe8a8b8, 12);
+        addObstacle(group, stool, -7.6, 0.42, 47.6, 1.6, 0.85, 1.6, '風呂椅子');
+        var basin = cyl(0.85, 0.6, 0.45, 0xe8a8b8, 14);
+        basin.position.set(-6.2, 0.23, 43.2);
+        group.add(basin);
+      })();
+
+      // ---- トイレ・洗面 ----
+      (function toilet() {
+        var tank = box(2.0, 2.2, 0.8, 0xffffff);
+        addObstacle(group, tank, 3, 2.3, 48.3, 2.0, 2.2, 0.85, 'トイレ');
+        var bowl = cyl(0.95, 0.55, 1.35, 0xffffff, 16);
+        addObstacle(group, bowl, 3, 0.68, 46.9, 1.9, 1.35, 2.2, 'トイレ');
+        var seat = cyl(1.0, 1.0, 0.18, 0xe8f0f2, 16);
+        seat.position.set(3, 1.45, 46.9);
+        group.add(seat);
+        var paper = cyl(0.34, 0.34, 0.55, 0xffffff, 12);
+        paper.rotation.z = Math.PI / 2;
+        paper.position.set(1.1, 2.6, 47.6);
+        group.add(paper);
+        var sink = box(2.6, 0.5, 1.7, 0xffffff);
+        addObstacle(group, sink, 4.6, 2.1, 42.6, 2.6, 2.35, 1.7, '洗面台');
+        var mirror = box(2.2, 2.8, 0.12, 0xcfe8f4);
+        mirror.position.set(4.6, 4.6, 44.55);
+        group.add(mirror);
+        var faucet = cyl(0.09, 0.09, 0.8, 0xc0c6cc, 8);
+        faucet.position.set(4.6, 2.75, 42.1);
+        group.add(faucet);
+      })();
+
+      // ---- 玄関 ----
+      (function genkan() {
+        var step = box(7.5, 0.55, 2.6, 0x9a8a7a);
+        addObstacle(group, step, 10.5, 0.27, 47.4, 7.5, 0.55, 2.6, '玄関の段差');
+        var door = box(3.6, 7.2, 0.35, 0x6a4a2e);
+        addObstacle(group, door, 10.5, 3.6, 48.75, 3.6, 7.2, 0.4, '玄関ドア');
+        var knob = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8),
+          new THREE.MeshLambertMaterial({ color: 0xd9b86a }));
+        knob.position.set(9.2, 3.4, 48.45);
+        group.add(knob);
+        var shoebox = box(1.7, 4.6, 5.5, 0xa8763e);
+        addObstacle(group, shoebox, 14.0, 2.3, 44.5, 1.7, 4.6, 5.5, '下駄箱');
+        [-1, 1].forEach(function (face) {
+          for (var i = 0; i < 3; i++) {
+            var d = box(0.1, 1.3, 5.1, 0x8f6c40);
+            d.position.set(14.0 + face * 0.9, 0.9 + i * 1.5, 44.5);
+            group.add(d);
+          }
+        });
+        // 靴
+        [[8.6, 47.2, 0xc73e1d], [9.4, 47.2, 0x3a5a7a], [12.2, 47.3, 0x445566]].forEach(function (sh) {
+          var shoe = box(0.55, 0.35, 1.15, sh[2]);
+          shoe.position.set(sh[0], 0.72, sh[1]);
+          group.add(shoe);
+          var toe = box(0.55, 0.22, 0.5, 0xffffff);
+          toe.position.set(sh[0], 0.66, sh[1] - 0.75);
+          group.add(toe);
+        });
+        var umbrellaStand = cyl(0.65, 0.55, 1.9, 0x7a8a9a, 12);
+        addObstacle(group, umbrellaStand, 7.0, 0.95, 47.8, 1.3, 1.9, 1.3, '傘立て');
+        [[0xc73e1d, -0.18], [0x3a5a7a, 0.16]].forEach(function (um) {
+          var umb = cyl(0.06, 0.3, 3.4, um[0], 8);
+          umb.position.set(7.0 + um[1], 3.2, 47.8);
+          umb.rotation.z = um[1] * 1.4;
+          group.add(umb);
+        });
+        // 正月のしめ縄を玄関ドアにも
+        var ring = new THREE.Mesh(new THREE.TorusGeometry(0.8, 0.22, 10, 22),
+          new THREE.MeshLambertMaterial({ color: 0xd9b86a }));
+        ring.position.set(10.5, 5.6, 48.45);
+        group.add(ring);
       })();
     }
 
@@ -1819,11 +1956,11 @@
           fmtSigned(r.gain) + ' → ' + Math.floor(r.reached) + 'm地点');
       }).join('<br>');
       var comment;
-      if (total >= 38) comment = '🏆 神業！家の果てまで届いた！';
-      else if (total >= 34) comment = '🎉 すごい！ギリギリの達人！';
-      else if (total >= 29) comment = '👏 ナイスショット！部屋を跨いだ！';
-      else if (total >= 23) comment = '🍊 いい感じ。射角を変えてみよう';
-      else if (total >= 14) comment = '🌱 安全運転。赤ゾーンを攻めてみよう';
+      if (total >= 44) comment = '🏆 神業！家の果てまで届いた！';
+      else if (total >= 39) comment = '🎉 すごい！ギリギリの達人！';
+      else if (total >= 33) comment = '👏 ナイスショット！部屋を跨いだ！';
+      else if (total >= 26) comment = '🍊 いい感じ。射角を変えてみよう';
+      else if (total >= 15) comment = '🌱 安全運転。赤ゾーンを攻めてみよう';
       else if (results.some(function (r) { return r.burst; })) comment = '💥 早々に破裂…！次は少し控えめに';
       else comment = '🍊 家具に阻まれたね。射角と隙間を狙ってみよう';
       $('mld-result-card').innerHTML =
