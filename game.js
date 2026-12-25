@@ -173,7 +173,7 @@
       'text-shadow:0 3px 0 rgba(230,110,0,.9),0 5px 14px rgba(0,0,0,.35);opacity:0;transition:opacity .2s}' +
       '#mld-msg{position:absolute;left:0;right:0;top:38%;text-align:center;font-size:34px;font-weight:900;' +
       'color:#fff;pointer-events:none;z-index:6;text-shadow:0 3px 0 rgba(200,60,0,.9),0 6px 18px rgba(0,0,0,.4);opacity:0}' +
-      '#mld-bottom{position:absolute;left:0;right:0;bottom:0;padding:10px 14px calc(14px + env(safe-area-inset-bottom));z-index:5}' +
+      '#mld-bottom{position:absolute;left:0;right:0;bottom:0;padding:10px 14px calc(14px + env(safe-area-inset-bottom));z-index:5;pointer-events:none}' +
       '#mld-hint{text-align:center;color:#fff;font-size:15px;font-weight:700;margin-bottom:8px;' +
       'text-shadow:0 1px 4px rgba(0,0,0,.55)}' +
       '#mld-meter-wrap{position:relative;height:30px;border-radius:15px;background:rgba(0,0,0,.45);' +
@@ -188,7 +188,7 @@
       '#mld-aim-label{color:#fff;font-size:14px;font-weight:700;text-shadow:0 1px 4px rgba(0,0,0,.55);padding-bottom:14px}' +
       '#mld-hit-btn{width:104px;height:104px;border-radius:50%;border:4px solid #fff;cursor:pointer;' +
       'background:radial-gradient(circle at 35% 30%,#ffb347,#ff7b00 70%);color:#fff;font-size:24px;font-weight:900;' +
-      'box-shadow:0 6px 18px rgba(0,0,0,.35);touch-action:none}' +
+      'box-shadow:0 6px 18px rgba(0,0,0,.35);touch-action:none;pointer-events:auto}' +
       '#mld-hit-btn:active{transform:scale(.96)}' +
       '#mld-hit-btn:disabled{opacity:.45}' +
       '.mld-overlay{position:absolute;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;' +
@@ -2299,7 +2299,8 @@
     var aimPointer = null, aimStartX = 0, aimStartY = 0, aimStartDeg = 0, aimStartElev = 25;
     var chargePointer = null, chargeStartX = 0, chargeStartDeg = 0;
 
-    renderer.domElement.addEventListener('pointerdown', function (e) {
+    document.getElementById('mld-root').addEventListener('pointerdown', function (e) {
+      if (e.target.closest('button')) return; // ボタン上では狙いドラッグにしない
       Sound.init();
       if (state !== 'aim') return;
       aimPointer = e.pointerId;
