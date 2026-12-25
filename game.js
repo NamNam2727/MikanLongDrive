@@ -560,6 +560,32 @@
       hangingLight(group, 9, 32);
 
       buildFurniture(group);
+
+      // 鏡餅（台＋餅）と床の間の板にも当たり判定
+      obstacles.push({
+        minX: -1.65, maxX: 1.65, minY: 0.36, maxY: 2.3,
+        minZ: -1.65, maxZ: 1.65, name: '鏡餅', mesh: null
+      });
+      obstacles.push({
+        minX: -4.7, maxX: 4.7, minY: 0, maxY: 0.36,
+        minZ: -4.9, maxZ: 0.7, name: '床の間', mesh: null
+      });
+
+      // 視線を塞ぐ物は全部透かせるように、家の部品を登録する
+      fadeMeshes = fadeMeshes.filter(function (f) { return !f.fromTerrain; });
+      var obstacleMeshes = {};
+      obstacles.forEach(function (o) { if (o.mesh) obstacleMeshes[o.mesh.uuid] = true; });
+      group.traverse(function (obj) {
+        if (!obj.isMesh || obstacleMeshes[obj.uuid]) return;
+        var bb = new THREE.Box3().setFromObject(obj);
+        if (!isFinite(bb.min.x) || bb.max.y - bb.min.y < 0.45) return; // 床・ラグ等は除く
+        if (obj.material && obj.material.clone) obj.material = obj.material.clone();
+        fadeMeshes.push({
+          minX: bb.min.x, maxX: bb.max.x, minY: bb.min.y, maxY: bb.max.y,
+          minZ: bb.min.z, maxZ: bb.max.z, mesh: obj, fromTerrain: true
+        });
+      });
+
       scene.add(group);
     }
 
@@ -980,9 +1006,14 @@
       scene.add(backWall);
       fadeMeshes.push({ minX: -4.7, maxX: 4.7, minY: 0, maxY: 10, minZ: -5.0, maxZ: -4.6, mesh: backWall });
       [-4.5, 4.5].forEach(function (x) {
-        var sideWall = new THREE.Mesh(new THREE.BoxGeometry(0.4, 10, 5.6), wallMat);
+        var sideWall = new THREE.Mesh(new THREE.BoxGeometry(0.4, 10, 5.6),
+          new THREE.MeshLambertMaterial({ color: 0xe8dcc4 }));
         sideWall.position.set(x, 5, -2.1);
         scene.add(sideWall);
+        fadeMeshes.push({
+          minX: x - 0.2, maxX: x + 0.2, minY: 0, maxY: 10,
+          minZ: -4.9, maxZ: 0.7, mesh: sideWall
+        });
       });
       // 床の間の床（一段上がった板の間）
       var alcoveFloor = new THREE.Mesh(new THREE.BoxGeometry(9.4, 0.36, 5.6), woodMat);
@@ -990,9 +1021,14 @@
       scene.add(alcoveFloor);
       // 床柱と鴨居
       [-4.15, 4.15].forEach(function (x) {
-        var pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.34, 9.5, 10), darkWoodMat);
+        var pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.34, 9.5, 10),
+          new THREE.MeshLambertMaterial({ color: 0x4a3220 }));
         pillar.position.set(x, 4.75, 0.6);
         scene.add(pillar);
+        fadeMeshes.push({
+          minX: x - 0.34, maxX: x + 0.34, minY: 0, maxY: 9.5,
+          minZ: 0.26, maxZ: 0.94, mesh: pillar
+        });
       });
       var lintel = new THREE.Mesh(new THREE.BoxGeometry(9.4, 0.5, 0.6), darkWoodMat);
       lintel.position.set(0, 8.9, 0.6);
@@ -1778,11 +1814,12 @@
     }
     // 線分が箱（家具の当たり判定）と交わるか
     function segmentHitsBox(a, b, o) {
+      var pad = 0.75; // カメラが壁のすぐ裏にいる場合も塞いでいるとみなす
       var tmin = 0, tmax = 1;
       var axes = [
-        [a.x, b.x - a.x, o.minX, o.maxX],
-        [a.y, b.y - a.y, o.minY, o.maxY],
-        [a.z, b.z - a.z, o.minZ, o.maxZ]
+        [a.x, b.x - a.x, o.minX - pad, o.maxX + pad],
+        [a.y, b.y - a.y, o.minY - pad, o.maxY + pad],
+        [a.z, b.z - a.z, o.minZ - pad, o.maxZ + pad]
       ];
       for (var i = 0; i < 3; i++) {
         var start = axes[i][0], dir = axes[i][1], lo = axes[i][2], hi = axes[i][3];
@@ -1796,7 +1833,7 @@
           if (tmin > tmax) return false;
         }
       }
-      return tmax > 0.02 && tmin < 0.98;
+      return tmax > 0.005 && tmin < 0.995;
     }
     // カメラの視線を塞ぐ家具だけ半透明にして、ミカンを見失わないようにする
     function fadeBlockingObstacles() {
