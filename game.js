@@ -155,6 +155,7 @@
     var app = document.getElementById('app');
     app.innerHTML =
       '<style>' +
+      'html,body{touch-action:manipulation}' +
       '#mld-root{position:fixed;inset:0;overflow:hidden;background:#8fd3f4;' +
       'font-family:"Hiragino Maru Gothic ProN","Hiragino Sans",sans-serif;' +
       'touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}' +
@@ -2007,7 +2008,18 @@
           ball.restTime = 0;
         }
       }
-      if (ball.flightTime > 26) { finishShot(); return; } // 念のための打ち切り
+      // 家具の隙間にはまって小刻みに動き続ける場合の打ち切り
+      if (!ball.stuckAnchor || ball.flightTime < dt * 1.5) {
+        ball.stuckAnchor = p.clone();
+        ball.stuckTime = 0;
+      } else if (p.distanceTo(ball.stuckAnchor) > 0.4) {
+        ball.stuckAnchor.copy(p);
+        ball.stuckTime = 0;
+      } else {
+        ball.stuckTime += dt;
+        if (ball.flightTime > 2 && ball.stuckTime > 1.6) { finishShot(); return; }
+      }
+      if (ball.flightTime > 20) { finishShot(); return; } // 念のための打ち切り
 
       mikanGroup.position.copy(p);
       // ヘタも葉っぱも一緒に回る。転がりは進行方向に対して正しく回転
@@ -2135,6 +2147,16 @@
       }
       camera.lookAt(camLook);
     }
+
+    // ダブルタップで画面が拡大しないようにする
+    var lastTapEnd = 0;
+    document.addEventListener('touchend', function (e) {
+      var now = Date.now();
+      if (now - lastTapEnd < 350) e.preventDefault();
+      lastTapEnd = now;
+    }, { passive: false });
+    document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
+    document.addEventListener('dblclick', function (e) { e.preventDefault(); });
 
     // ---------- 入力 ----------
     var aimPointer = null, aimStartX = 0, aimStartY = 0, aimStartDeg = 0, aimStartElev = 25;
