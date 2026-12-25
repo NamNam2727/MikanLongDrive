@@ -373,10 +373,34 @@
       if (len < 0.2) return;
       var cx = (x1 + x2) / 2, cz = (z1 + z2) / 2;
       var color = style === 'shoji' ? 0xf6ecd4 : style === 'fusuma' ? 0xe3e8d2 : 0xefe6d4;
-      var panel = box(vertical ? 0.26 : len, ROOM.ceiling, vertical ? len : 0.26, color);
-      addObstacle(group, panel, cx, ROOM.ceiling / 2, cz,
-        vertical ? 0.34 : len, ROOM.ceiling, vertical ? len : 0.34,
-        style === 'shoji' ? '障子' : style === 'fusuma' ? '襖' : '壁');
+      if (style === 'shoji') {
+        // 紙の部分はマスごとに破れる（上部は壁）
+        var cols = Math.max(1, Math.round(len / 1.8));
+        var rows = [[0, 2.2], [2.2, 4.4], [4.4, 6.6]];
+        for (var ci = 0; ci < cols; ci++) {
+          var t0 = -len / 2 + len * ci / cols, t1 = -len / 2 + len * (ci + 1) / cols;
+          rows.forEach(function (row) {
+            var cellLen = t1 - t0, cellH = row[1] - row[0];
+            var cell = box(vertical ? 0.14 : cellLen, cellH, vertical ? cellLen : 0.14, color);
+            var ccx = vertical ? cx : cx + (t0 + t1) / 2;
+            var ccz = vertical ? cz + (t0 + t1) / 2 : cz;
+            addObstacle(group, cell, ccx, (row[0] + row[1]) / 2, ccz,
+              vertical ? 0.3 : cellLen, cellH, vertical ? cellLen : 0.3, '障子');
+            var ob = obstacles[obstacles.length - 1];
+            ob.breakable = true;
+            ob.cellMesh = cell;
+          });
+        }
+        var topPanel = box(vertical ? 0.26 : len, ROOM.ceiling - 6.6,
+          vertical ? len : 0.26, 0xefe6d4);
+        addObstacle(group, topPanel, cx, (6.6 + ROOM.ceiling) / 2, cz,
+          vertical ? 0.34 : len, ROOM.ceiling - 6.6, vertical ? len : 0.34, '壁');
+      } else {
+        var panel = box(vertical ? 0.26 : len, ROOM.ceiling, vertical ? len : 0.26, color);
+        addObstacle(group, panel, cx, ROOM.ceiling / 2, cz,
+          vertical ? 0.34 : len, ROOM.ceiling, vertical ? len : 0.34,
+          style === 'fusuma' ? '襖' : '壁');
+      }
       if (style !== 'plain') {
         for (var gi = 0; gi <= 4; gi++) {
           var bar = box(vertical ? 0.34 : len, 0.13, vertical ? len : 0.34, 0x5a3d24);
@@ -773,12 +797,12 @@
         var bowl = cyl(0.85, 0.5, 0.4, 0x3a5a7a, 14);
         bowl.position.set(cx + 0.7, 1.9, cz - 0.5);
         group.add(bowl);
-        [[0, 0.35, 0], [0.55, 0.3, 0.3], [-0.5, 0.3, -0.25], [0.1, 0.85, 0.05]].forEach(function (o) {
+        [[-0.26, 0.27, -0.15], [0.26, 0.27, -0.15], [0, 0.27, 0.3], [0, 0.66, 0]].forEach(function (o) {
           var m = new THREE.Mesh(new THREE.SphereGeometry(0.25, 14, 12),
             new THREE.MeshLambertMaterial({ color: 0xff8500 }));
           m.position.set(cx + 0.7 + o[0], 1.95 + o[1], cz - 0.5 + o[2]);
-          var leaf = box(0.3, 0.06, 0.18, 0x2e8b3a);
-          leaf.position.y = 0.36;
+          var leaf = box(0.24, 0.05, 0.15, 0x2e8b3a);
+          leaf.position.y = 0.27;
           leaf.rotation.z = 0.5;
           m.add(leaf);
           group.add(m);
@@ -1858,6 +1882,18 @@
         if (p.x < o.minX - R || p.x > o.maxX + R ||
             p.y < o.minY - R || p.y > o.maxY + R ||
             p.z < o.minZ - R || p.z > o.maxZ + R) continue;
+        if (o.breakable) {
+          var hSpeed = Math.hypot(v.x, v.z);
+          if (hSpeed > 3.0) {
+            o.disabled = true;
+            if (o.cellMesh) o.cellMesh.visible = false;
+            v.x *= 0.55; v.z *= 0.55; // 破るのに勢いを使う
+            Sound.thud(0.35);
+            spawnParticles(p, 26, 2.2, 1.6, [0xf6ecd4, 0xffffff, 0xe8dcc4], 1.1);
+            showMsg('障子を破った！', 1100);
+            continue;
+          }
+        }
         // 一番浅い方向へ押し出す
         var dxl = p.x - (o.minX - R), dxr = (o.maxX + R) - p.x;
         var dyl = p.y - (o.minY - R), dyr = (o.maxY + R) - p.y;
