@@ -1,6 +1,6 @@
 // game.js - みかんロングドライブ
-// 鏡餅の上のミカンを打ち出し、3球の合計飛距離を競う3Dゲーム。
-// パワーを溜めすぎるとミカンが破裂してその球は0mになる。
+// 和室の床の間の鏡餅の上のミカンを打ち出し、家具を避けながら3打で
+// 部屋の向こうまで運ぶ室内3Dゲーム。溜めすぎるとミカンが破裂する。
 (function () {
   'use strict';
 
@@ -42,10 +42,10 @@
   var DANGER_START = 82;           // パワーメーターの危険ゾーン開始（傷むほど手前に広がる）
   var BURST_MIN = 91, BURST_MAX = 98; // 破裂するパワーはこの範囲で毎球ランダム（正確な値は非表示）
   var CHARGE_SECONDS = 2.4;        // 0→100まで溜まる時間
-  var AIM_MAX_DEG = 14;            // 左右の狙い幅
-  var LAUNCH_ELEV_DEG = 13;        // 打ち出し角度
+  var AIM_MAX_DEG = 26;            // 左右の狙い幅（室内なので広め）
+  var ELEV_MIN = 4, ELEV_MAX = 62; // 射角の範囲（上下スライドで変更）
   var GRAVITY = 9.8;
-  var DRAG_K = 0.0018;             // 空気抵抗
+  var DRAG_K = 0.0012;             // 空気抵抗（室内なので小さい）
   var MIKAN_R = 0.42;              // ミカンの半径(m)
 
   function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
@@ -211,13 +211,13 @@
       '<div id="mld-canvas"></div>' +
       '<div class="mld-hud">' +
       '<div class="mld-chip" id="mld-balls">🍊🍊🍊<br>現在地 0m</div>' +
-      '<div class="mld-chip" id="mld-wind"><span id="mld-wind-arrow">↑</span> <span id="mld-wind-text">風 0m/s</span></div>' +
+      '<div class="mld-chip" id="mld-wind"><span id="mld-wind-arrow">↑</span> <span id="mld-wind-text">射角 25°</span></div>' +
       '<button class="mld-chip" id="mld-mute">🔊</button>' +
       '</div>' +
       '<div id="mld-live">0m</div>' +
       '<div id="mld-msg"></div>' +
       '<div id="mld-bottom">' +
-      '<div id="mld-hint">画面を左右にスライドして狙う</div>' +
+      '<div id="mld-hint">左右スライドで向き、上下で射角</div>' +
       '<div id="mld-meter-wrap"><div id="mld-meter-danger"></div>' +
       '<div id="mld-meter-fill"></div><div id="mld-meter-num">パワー 0</div></div>' +
       '<div id="mld-controls"><div id="mld-aim-label">◀ 狙い ▶</div>' +
@@ -225,12 +225,12 @@
       '</div>' +
       '<div class="mld-overlay" id="mld-title-overlay"><div class="mld-card">' +
       '<p class="mld-title">🍊 みかん<br>ロングドライブ</p>' +
-      '<div class="mld-sub">和室の床の間から、里山の向こうへ！</div>' +
+      '<div class="mld-sub">和室の床の間から、部屋の向こうへ！</div>' +
       '<div class="mld-howto">' +
-      '👆 画面を左右にスライドして狙う<br>' +
+      '👆 左右スライドで向き、上下で射角<br>' +
       '🔘「打つ」を長押しでパワーを溜めて、離してショット<br>' +
       '⚠️ 赤いゾーンで溜めすぎるとミカンが破裂！<br>' +
-      '🌬️ 地形と風はランダム。止まった場所から次のショット<br>' +
+      '🪑 ちゃぶ台やタンスを避けて、止まった場所から次のショット<br>' +
       '🍊 同じミカンを3打で、スタートからなるべく遠くへ！<br>' +
       '💥 打つほど傷んで破裂しやすくなる。破裂したらそこで終了' +
       '</div>' +
@@ -256,16 +256,15 @@
     canvasWrap.appendChild(renderer.domElement);
 
     var scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x8fd3f4);
-    scene.fog = new THREE.Fog(0xa8dcf5, 170, 620);
+    scene.background = new THREE.Color(0xe8dcc4);
 
     var camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 900);
     camera.position.set(0, 5.4, -13);
 
-    var hemi = new THREE.HemisphereLight(0xcfefff, 0x5d8a4a, 0.95);
+    var hemi = new THREE.HemisphereLight(0xfff2d8, 0x8a7a55, 1.0);
     scene.add(hemi);
-    var sun = new THREE.DirectionalLight(0xfff2d8, 0.85);
-    sun.position.set(-40, 80, -30);
+    var sun = new THREE.DirectionalLight(0xffe8c0, 0.55);
+    sun.position.set(-18, 30, 10);
     scene.add(sun);
 
     window.addEventListener('resize', function () {
@@ -274,32 +273,39 @@
       renderer.setSize(window.innerWidth, window.innerHeight);
     });
 
-    // ---------- 地形 ----------
-    var terrain = null; // {params, group}
-    function makeTerrainParams() {
-      return {
-        p1: rand(0, Math.PI * 2), p2: rand(0, Math.PI * 2),
-        p3: rand(0, Math.PI * 2), p4: rand(0, Math.PI * 2),
-        amp: rand(0.95, 1.4),
-        trend: rand(-0.009, 0.013) // 正=下り坂で転がりやすい
-      };
-    }
-    function groundHeight(x, z) {
-      var t = terrain.params;
-      var h = t.amp * (
-        2.1 * Math.sin(z * 0.021 + t.p1) * Math.cos(x * 0.028 + t.p2) +
-        1.35 * Math.sin(z * 0.047 + t.p3 + x * 0.018) +
-        0.65 * Math.sin(x * 0.085 + t.p4) * Math.sin(z * 0.066 + t.p1)
-      );
-      h -= t.trend * Math.min(Math.max(z, 0), 820);
-      // ティー周辺は平らに
-      var flat = smoothstep(6, 34, z);
-      h *= flat;
-      // 左右の端は谷の壁のように持ち上げる
-      h += smoothstep(27, 58, Math.abs(x)) * 7 * flat;
-      // 奥の果て
-      h += smoothstep(880, 980, z) * 14;
+    // ---------- 和室（室内コース） ----------
+    // 食べ物の視点で見る、巨大な和室。家具が障害物になる。
+    var ROOM = { halfWidth: 9, length: 58, ceiling: 10 };
+    var obstacles = []; // {minX,maxX,minY,maxY,minZ,maxZ,name}
+    var terrain = null;
+    function groundHeight(x, z) { return 0; } // 畳は平ら
+    function supportHeight(x, z, y) {
+      var h = 0;
+      for (var i = 0; i < obstacles.length; i++) {
+        var o = obstacles[i];
+        if (x >= o.minX && x <= o.maxX && z >= o.minZ && z <= o.maxZ &&
+            o.maxY <= y + 0.55 && o.maxY > h) h = o.maxY;
+      }
       return h;
+    }
+    function addObstacle(group, mesh, cx, cy, cz, sx, sy, sz, name) {
+      mesh.position.set(cx, cy, cz);
+      group.add(mesh);
+      obstacles.push({
+        minX: cx - sx / 2, maxX: cx + sx / 2,
+        minY: cy - sy / 2, maxY: cy + sy / 2,
+        minZ: cz - sz / 2, maxZ: cz + sz / 2,
+        name: name || ''
+      });
+      return mesh;
+    }
+    function box(w, h, d, color) {
+      return new THREE.Mesh(new THREE.BoxGeometry(w, h, d),
+        new THREE.MeshLambertMaterial({ color: color }));
+    }
+    function cyl(rt, rb, h, color, seg) {
+      return new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg || 14),
+        new THREE.MeshLambertMaterial({ color: color }));
     }
 
     function disposeGroup(group) {
@@ -316,160 +322,288 @@
       scene.remove(group);
     }
 
-    function buildTerrain() {
+    function tatamiTexture() {
+      var cv = document.createElement('canvas');
+      cv.width = 256; cv.height = 256;
+      var c = cv.getContext('2d');
+      c.fillStyle = '#c9bd8a'; c.fillRect(0, 0, 256, 256);
+      for (var i = 0; i < 256; i += 4) {
+        c.fillStyle = i % 8 === 0 ? 'rgba(160,145,95,0.35)' : 'rgba(230,220,170,0.25)';
+        c.fillRect(0, i, 256, 2);
+      }
+      c.strokeStyle = '#3d5a3a'; c.lineWidth = 14;
+      c.strokeRect(0, 0, 256, 256);
+      var tex = new THREE.CanvasTexture(cv);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(6, 20);
+      return tex;
+    }
+
+    function buildTerrain() { // 名前は旧来のまま。中身は和室
       if (terrain && terrain.group) disposeGroup(terrain.group);
-      terrain = { params: makeTerrainParams(), group: new THREE.Group() };
+      obstacles = [];
+      terrain = { group: new THREE.Group() };
       var group = terrain.group;
+      var wallMat = new THREE.MeshLambertMaterial({ color: 0xe8dcc4 });
+      var woodMat = new THREE.MeshLambertMaterial({ color: 0x6b4a2a });
+      var darkWoodMat = new THREE.MeshLambertMaterial({ color: 0x4a3220 });
 
-      // 地面メッシュ（頂点カラー）
-      var W = 140, L = 1040, SX = 70, SZ = 340, Z0 = -35;
-      var geo = new THREE.PlaneGeometry(W, L, SX, SZ);
-      geo.rotateX(-Math.PI / 2);
-      var pos = geo.attributes.position;
-      var colors = new Float32Array(pos.count * 3);
-      var cFair = new THREE.Color(0x55a63d), cFair2 = new THREE.Color(0x68bb4b);
-      var cRough = new THREE.Color(0x32662e), cHigh = new THREE.Color(0x7d9c4a);
-      var tmpC = new THREE.Color();
-      for (var i = 0; i < pos.count; i++) {
-        var x = pos.getX(i), z = pos.getZ(i) + (Z0 + L / 2);
-        var h = groundHeight(x, z);
-        pos.setY(i, h);
-        pos.setZ(i, z);
-        var stripe = Math.floor(z / 14) % 2 === 0;
-        tmpC.copy(stripe ? cFair : cFair2);
-        var roughMix = smoothstep(15, 24, Math.abs(x));
-        tmpC.lerp(cRough, roughMix);
-        tmpC.lerp(cHigh, clamp((h - 2.5) / 9, 0, 0.55));
-        var n = 0.96 + Math.random() * 0.08;
-        colors[i * 3] = tmpC.r * n; colors[i * 3 + 1] = tmpC.g * n; colors[i * 3 + 2] = tmpC.b * n;
-      }
-      geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-      geo.computeVertexNormals();
-      var ground = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }));
-      group.add(ground);
+      // 畳の床
+      var floor = new THREE.Mesh(new THREE.PlaneGeometry(ROOM.halfWidth * 2, ROOM.length + 16),
+        new THREE.MeshLambertMaterial({ map: tatamiTexture() }));
+      floor.rotation.x = -Math.PI / 2;
+      floor.position.set(0, -0.02, ROOM.length / 2 - 4);
+      group.add(floor);
 
-      // 距離ラインと標識（50mごと）
-      for (var d = 50; d <= 850; d += 50) {
-        var pts = [];
-        for (var lx = -17; lx <= 17; lx += 2) {
-          pts.push(new THREE.Vector3(lx, groundHeight(lx, d) + 0.07, d));
+      // 左右の壁（障子窓つき）と奥の壁、天井と梁
+      [-1, 1].forEach(function (side) {
+        var wall = new THREE.Mesh(new THREE.BoxGeometry(0.4, ROOM.ceiling, ROOM.length + 16), wallMat);
+        wall.position.set(side * (ROOM.halfWidth + 0.2), ROOM.ceiling / 2, ROOM.length / 2 - 4);
+        group.add(wall);
+        for (var wi = 0; wi < 5; wi++) {
+          var wz = 4 + wi * 11;
+          var shojiPaper = new THREE.Mesh(new THREE.BoxGeometry(0.14, 4.6, 6.4),
+            new THREE.MeshLambertMaterial({ color: 0xfdf3d8, emissive: 0x77683f }));
+          shojiPaper.position.set(side * (ROOM.halfWidth - 0.05), 4.4, wz);
+          group.add(shojiPaper);
+          for (var gi = 0; gi <= 3; gi++) {
+            var bar = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.12, 6.4), woodMat);
+            bar.position.set(side * (ROOM.halfWidth - 0.08), 2.3 + gi * 1.4, wz);
+            group.add(bar);
+          }
+          for (var gj = 0; gj <= 3; gj++) {
+            var vbar = new THREE.Mesh(new THREE.BoxGeometry(0.2, 4.6, 0.12), woodMat);
+            vbar.position.set(side * (ROOM.halfWidth - 0.08), 4.4, wz - 3.2 + gj * 2.13);
+            group.add(vbar);
+          }
         }
-        var lineGeo = new THREE.BufferGeometry().setFromPoints(pts);
-        var line = new THREE.Line(lineGeo,
-          new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55 }));
-        group.add(line);
-        group.add(makeSign(d + 'm', 20.5, d));
-        group.add(makeSign(d + 'm', -20.5, d));
+        // 壁際の柱
+        for (var pi = 0; pi < 6; pi++) {
+          var pillar = new THREE.Mesh(new THREE.BoxGeometry(0.42, ROOM.ceiling, 0.42), darkWoodMat);
+          pillar.position.set(side * (ROOM.halfWidth - 0.1), ROOM.ceiling / 2, -2 + pi * 12);
+          group.add(pillar);
+        }
+      });
+      var farWall = new THREE.Mesh(new THREE.BoxGeometry(ROOM.halfWidth * 2 + 1, ROOM.ceiling, 0.4), wallMat);
+      farWall.position.set(0, ROOM.ceiling / 2, ROOM.length + 1);
+      group.add(farWall);
+      // 奥の襖（少し開いている）
+      [-3.4, 3.9].forEach(function (x, idx) {
+        var fusuma = new THREE.Mesh(new THREE.BoxGeometry(6.4, 6.8, 0.18),
+          new THREE.MeshLambertMaterial({ color: idx ? 0xdfe6cf : 0xe9e2c8 }));
+        fusuma.position.set(x, 3.4, ROOM.length + 0.72);
+        group.add(fusuma);
+        var handle = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.1, 12), darkWoodMat);
+        handle.rotation.x = Math.PI / 2;
+        handle.position.set(x + (idx ? -2.6 : 2.6), 3.4, ROOM.length + 0.58);
+        group.add(handle);
+      });
+      var ceiling = new THREE.Mesh(new THREE.BoxGeometry(ROOM.halfWidth * 2 + 1, 0.35, ROOM.length + 16),
+        new THREE.MeshLambertMaterial({ color: 0xd9c9a8 }));
+      ceiling.position.set(0, ROOM.ceiling + 0.18, ROOM.length / 2 - 4);
+      group.add(ceiling);
+      for (var bi = 0; bi < 7; bi++) {
+        var beam = new THREE.Mesh(new THREE.BoxGeometry(ROOM.halfWidth * 2, 0.5, 0.55), darkWoodMat);
+        beam.position.set(0, ROOM.ceiling - 0.25, 2 + bi * 9);
+        group.add(beam);
+      }
+      // 吊り下げ照明
+      [12, 30, 48].forEach(function (lz) {
+        var cord = cyl(0.03, 0.03, 1.6, 0x333333, 6);
+        cord.position.set(0, ROOM.ceiling - 0.8, lz);
+        group.add(cord);
+        var shade = new THREE.Mesh(new THREE.ConeGeometry(1.15, 0.9, 16, 1, true),
+          new THREE.MeshLambertMaterial({ color: 0xfff2cc, emissive: 0xaa8844, side: THREE.DoubleSide }));
+        shade.position.set(0, ROOM.ceiling - 1.9, lz);
+        group.add(shade);
+        var bulb = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 10),
+          new THREE.MeshBasicMaterial({ color: 0xffe9a8 }));
+        bulb.position.set(0, ROOM.ceiling - 2.25, lz);
+        group.add(bulb);
+      });
+
+      // 距離の目印（畳の端に5mごと）
+      for (var d = 5; d <= 55; d += 5) {
+        [-1, 1].forEach(function (side) {
+          var plaque = box(1.15, 0.1, 0.62, 0xfffaf0);
+          plaque.position.set(side * (ROOM.halfWidth - 0.85), 0.05, d);
+          group.add(plaque);
+        });
+        var tapeLine = box(ROOM.halfWidth * 2 - 1, 0.04, 0.14, 0xffffff);
+        tapeLine.material.transparent = true;
+        tapeLine.material.opacity = 0.4;
+        tapeLine.position.set(0, 0.03, d);
+        group.add(tapeLine);
       }
 
-      // 木（左右のラフのみ。フェアウェイには置かない）
-      var treeCount = 240;
-      var coneGeo = new THREE.ConeGeometry(1.7, 5.4, 7);
-      var trunkGeo = new THREE.CylinderGeometry(0.22, 0.3, 1.4, 6);
-      var cones = new THREE.InstancedMesh(coneGeo,
-        new THREE.MeshLambertMaterial({ color: 0x2e6b34 }), treeCount);
-      var trunks = new THREE.InstancedMesh(trunkGeo,
-        new THREE.MeshLambertMaterial({ color: 0x6b4a2a }), treeCount);
-      var m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), pv = new THREE.Vector3();
-      for (var ti = 0; ti < treeCount; ti++) {
-        var side = Math.random() < 0.5 ? -1 : 1;
-        var tx = side * rand(21, 60), tz = rand(-18, 920);
-        var s = rand(0.75, 1.7);
-        var ty = groundHeight(tx, tz);
-        sc.set(s, s, s);
-        pv.set(tx, ty + 0.7 * s, tz);
-        m4.compose(pv, q, sc); trunks.setMatrixAt(ti, m4);
-        pv.set(tx, ty + (1.4 + 2.7) * s, tz);
-        m4.compose(pv, q, sc); cones.setMatrixAt(ti, m4);
-      }
-      group.add(cones); group.add(trunks);
-
-      // 岩
-      var rockCount = 48;
-      var rocks = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.9, 0),
-        new THREE.MeshLambertMaterial({ color: 0x9aa0a3 }), rockCount);
-      for (var ri = 0; ri < rockCount; ri++) {
-        var rside = Math.random() < 0.5 ? -1 : 1;
-        var rx = rside * rand(19, 52), rz = rand(0, 880);
-        var rs = rand(0.5, 1.6);
-        q.setFromEuler(new THREE.Euler(rand(0, 3), rand(0, 3), rand(0, 3)));
-        sc.set(rs, rs * 0.75, rs);
-        pv.set(rx, groundHeight(rx, rz) + 0.3 * rs, rz);
-        m4.compose(pv, q, sc); rocks.setMatrixAt(ri, m4);
-      }
-      q.identity();
-      group.add(rocks);
-
-      // 里山の山並み（雪をかぶった山が両側と奥に連なる）
-      var mountainMat = new THREE.MeshLambertMaterial({ color: 0x6d8aa8 });
-      var snowMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
-      for (var mi = 0; mi < 16; mi++) {
-        var mside = mi % 2 === 0 ? -1 : 1;
-        var mx = mside * rand(105, 175);
-        var mz = -40 + mi * 62 + rand(-18, 18);
-        var mh = rand(38, 78), mr = rand(34, 58);
-        var mountain = new THREE.Mesh(new THREE.ConeGeometry(mr, mh, 7), mountainMat);
-        mountain.position.set(mx, mh / 2 - 4, mz);
-        mountain.rotation.y = rand(0, Math.PI);
-        group.add(mountain);
-        var snow = new THREE.Mesh(new THREE.ConeGeometry(mr * 0.34, mh * 0.34, 7), snowMat);
-        snow.position.set(mx, mh - 4 - mh * 0.17, mz);
-        snow.rotation.y = mountain.rotation.y;
-        group.add(snow);
-      }
-      // 奥の正面にも大きな山
-      var farMountain = new THREE.Mesh(new THREE.ConeGeometry(150, 120, 8), mountainMat);
-      farMountain.position.set(0, 52, 1080);
-      group.add(farMountain);
-      var farSnow = new THREE.Mesh(new THREE.ConeGeometry(51, 41, 8), snowMat);
-      farSnow.position.set(0, 92, 1080);
-      group.add(farSnow);
-
+      buildFurniture(group);
       scene.add(group);
     }
 
-    function makeSign(text, x, z) {
-      var cv = document.createElement('canvas');
-      cv.width = 256; cv.height = 128;
-      var c = cv.getContext('2d');
-      c.fillStyle = 'rgba(255,251,240,0.95)';
-      c.strokeStyle = '#e86a00'; c.lineWidth = 10;
-      var r = 26;
-      c.beginPath();
-      c.moveTo(8 + r, 8); c.lineTo(248 - r, 8); c.quadraticCurveTo(248, 8, 248, 8 + r);
-      c.lineTo(248, 120 - r); c.quadraticCurveTo(248, 120, 248 - r, 120);
-      c.lineTo(8 + r, 120); c.quadraticCurveTo(8, 120, 8, 120 - r);
-      c.lineTo(8, 8 + r); c.quadraticCurveTo(8, 8, 8 + r, 8);
-      c.closePath(); c.fill(); c.stroke();
-      c.fillStyle = '#c75400';
-      c.font = '900 62px sans-serif';
-      c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.fillText(text, 128, 68);
-      var tex = new THREE.CanvasTexture(cv);
-      var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true }));
-      sp.scale.set(5.6, 2.8, 1);
-      sp.position.set(x, groundHeight(x, z) + 2.6, z);
-      return sp;
-    }
+    // 家具（配置は毎ゲーム少しランダム）
+    function buildFurniture(group) {
+      var wood = 0x8a5a2b, darkWood = 0x5a3d24;
 
-    // ---------- 雲 ----------
-    var clouds = [];
-    (function buildClouds() {
-      var mat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.92 });
-      for (var i = 0; i < 11; i++) {
-        var g = new THREE.Group();
-        var n = 3 + Math.floor(Math.random() * 3);
-        for (var j = 0; j < n; j++) {
-          var s = new THREE.Mesh(new THREE.SphereGeometry(rand(2.4, 4.6), 10, 8), mat);
-          s.position.set(j * rand(2.2, 3.4) - n * 1.4, rand(-0.6, 0.6), rand(-1, 1));
-          s.scale.y = 0.55;
-          g.add(s);
+      // ちゃぶ台（丸い天板＋湯呑みとミカンの山）
+      (function chabudai() {
+        var cx = rand(-3.4, -0.6), cz = 11.5;
+        var top = cyl(2.5, 2.5, 0.28, wood, 24);
+        addObstacle(group, top, cx, 1.55, cz, 4.6, 0.3, 4.6, 'ちゃぶ台');
+        [[-1.5, -1.5], [1.5, -1.5], [-1.5, 1.5], [1.5, 1.5]].forEach(function (o) {
+          var leg = cyl(0.16, 0.2, 1.45, darkWood, 8);
+          leg.position.set(cx + o[0], 0.72, cz + o[1]);
+          group.add(leg);
+        });
+        for (var i = 0; i < 3; i++) {
+          var cup = cyl(0.24, 0.18, 0.34, 0xe8f0f2, 10);
+          cup.position.set(cx + rand(-1.5, 1.5), 1.86, cz + rand(-1.5, 1.5));
+          group.add(cup);
         }
-        g.position.set(rand(-90, 90), rand(42, 72), rand(-30, 900));
-        scene.add(g);
-        clouds.push(g);
-      }
-    })();
+        var bowl = cyl(0.85, 0.5, 0.4, 0x3a5a7a, 14);
+        bowl.position.set(cx + 0.7, 1.9, cz - 0.5);
+        group.add(bowl);
+        [[0, 0.35], [0.55, 0.3], [-0.5, 0.3], [0.1, 0.85]].forEach(function (o) {
+          var m = new THREE.Mesh(new THREE.SphereGeometry(0.34, 14, 12),
+            new THREE.MeshLambertMaterial({ color: 0xff8500 }));
+          m.position.set(cx + 0.7 + o[0], 1.95 + o[1], cz - 0.5 + (o[0] * 0.4));
+          group.add(m);
+        });
+      })();
+
+      // 座布団の山
+      (function zabuton() {
+        var cx = rand(2.2, 5.2), cz = 16.5;
+        var colors = [0x7a3a5a, 0x3a5a7a, 0x5a7a3a, 0xa85a3a];
+        for (var i = 0; i < 4; i++) {
+          var z = box(2.7, 0.42, 2.7, colors[i]);
+          z.rotation.y = rand(-0.22, 0.22);
+          if (i === 3) addObstacle(group, z, cx, 0.21 + i * 0.42, cz, 2.8, 1.75, 2.8, '座布団');
+          else { z.position.set(cx, 0.21 + i * 0.42, cz); group.add(z); }
+        }
+      })();
+
+      // タンス（背が高い。横に隙間がある）
+      (function tansu() {
+        var side = Math.random() < 0.5 ? -1 : 1;
+        var cx = side * rand(4.6, 5.6), cz = 23.5;
+        var body = box(5.6, 4.6, 1.7, 0x7a4a26);
+        addObstacle(group, body, cx, 2.3, cz, 5.6, 4.6, 1.7, 'タンス');
+        for (var r = 0; r < 3; r++) {
+          for (var c = 0; c < 2; c++) {
+            var drawer = box(2.5, 1.3, 0.1, 0x8f5c30);
+            drawer.position.set(cx - 1.38 + c * 2.76, 0.85 + r * 1.45, cz - 0.9);
+            group.add(drawer);
+            var handle = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.05, 8, 14),
+              new THREE.MeshLambertMaterial({ color: 0x333333 }));
+            handle.position.set(cx - 1.38 + c * 2.76, 0.85 + r * 1.45, cz - 1.0);
+            group.add(handle);
+          }
+        }
+      })();
+
+      // こたつ（布団が垂れている）
+      (function kotatsu() {
+        var cx = rand(-2.4, 1.6), cz = 30;
+        var futon = box(4.9, 1.35, 4.9, 0xb84a3a);
+        addObstacle(group, futon, cx, 0.68, cz, 4.9, 1.4, 4.9, 'こたつ');
+        var top = box(4.1, 0.24, 4.1, wood);
+        top.position.set(cx, 1.48, cz);
+        group.add(top);
+        var pot = cyl(0.42, 0.55, 0.62, 0x445566, 12);
+        pot.position.set(cx - 0.8, 1.92, cz + 0.4);
+        group.add(pot);
+      })();
+
+      // 本棚
+      (function bookshelf() {
+        var side = Math.random() < 0.5 ? -1 : 1;
+        var cx = side * rand(5.4, 6.2), cz = 37;
+        var frame = box(4.6, 5.4, 1.3, darkWood);
+        addObstacle(group, frame, cx, 2.7, cz, 4.6, 5.4, 1.3, '本棚');
+        var bookColors = [0xc73e1d, 0x2e6b9e, 0x3a8a4a, 0xe8a13a, 0x7a4a9e, 0xd9d0b8];
+        for (var shelf = 0; shelf < 3; shelf++) {
+          var bx = cx - 1.95;
+          while (bx < cx + 1.8) {
+            var bw = rand(0.24, 0.44), bh = rand(1.0, 1.45);
+            var book = box(bw, bh, 0.85, bookColors[Math.floor(Math.random() * bookColors.length)]);
+            book.position.set(bx + bw / 2, 0.75 + shelf * 1.7 + bh / 2, cz - 0.55);
+            group.add(book);
+            bx += bw + 0.05;
+          }
+        }
+      })();
+
+      // 障子の仕切り（開口部がある）
+      (function partition() {
+        var cz = 44;
+        var gapSide = Math.random() < 0.5 ? -1 : 1;
+        var gapCenter = gapSide * rand(2.6, 4.2);
+        var gapHalf = 1.9;
+        var segments = [
+          [-ROOM.halfWidth, gapCenter - gapHalf],
+          [gapCenter + gapHalf, ROOM.halfWidth]
+        ];
+        segments.forEach(function (seg) {
+          var w = seg[1] - seg[0];
+          if (w <= 0.3) return;
+          var cx = (seg[0] + seg[1]) / 2;
+          var panel = box(w, 6.2, 0.22, 0xf6ecd4);
+          addObstacle(group, panel, cx, 3.1, cz, w, 6.2, 0.3, '障子');
+          for (var gi = 0; gi <= 4; gi++) {
+            var bar = box(w, 0.13, 0.3, darkWood);
+            bar.position.set(cx, 0.5 + gi * 1.35, cz);
+            group.add(bar);
+          }
+        });
+        var lintel = box(ROOM.halfWidth * 2, 0.5, 0.4, darkWood);
+        lintel.position.set(0, 6.45, cz);
+        group.add(lintel);
+      })();
+
+      // テレビ台とテレビ
+      (function tv() {
+        var cx = rand(-4.6, -2.2), cz = 51;
+        var stand = box(4.4, 1.5, 1.5, darkWood);
+        addObstacle(group, stand, cx, 0.75, cz, 4.4, 1.5, 1.5, 'テレビ台');
+        var screen = box(3.9, 2.5, 0.22, 0x1a2430);
+        addObstacle(group, screen, cx, 2.85, cz, 3.9, 2.5, 0.3, 'テレビ');
+        var picture = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 2.2),
+          new THREE.MeshBasicMaterial({ color: 0x7ec8e8 }));
+        picture.position.set(cx, 2.85, cz - 0.17);
+        picture.rotation.y = Math.PI;
+        group.add(picture);
+      })();
+
+      // 観葉植物とフロアランプとだるま
+      (function extras() {
+        var px = rand(3.4, 6.0), pz = 51.5;
+        var pot = cyl(0.85, 0.65, 1.25, 0xa85a3a, 12);
+        addObstacle(group, pot, px, 0.62, pz, 1.7, 1.25, 1.7, '植木鉢');
+        for (var i = 0; i < 6; i++) {
+          var leafBall = new THREE.Mesh(new THREE.SphereGeometry(rand(0.55, 0.95), 10, 8),
+            new THREE.MeshLambertMaterial({ color: 0x2e7d3a }));
+          leafBall.position.set(px + rand(-0.9, 0.9), rand(2.0, 3.6), pz + rand(-0.7, 0.7));
+          group.add(leafBall);
+        }
+        var lx = rand(-6.4, -4.8), lz = 34.5;
+        var pole = cyl(0.09, 0.13, 3.6, 0x444444, 8);
+        addObstacle(group, pole, lx, 1.8, lz, 0.5, 3.6, 0.5, 'フロアランプ');
+        var shade = new THREE.Mesh(new THREE.ConeGeometry(0.95, 1.15, 14, 1, true),
+          new THREE.MeshLambertMaterial({ color: 0xffe9b8, emissive: 0x997733, side: THREE.DoubleSide }));
+        shade.position.set(lx, 3.95, lz);
+        group.add(shade);
+        var dx = rand(4.8, 6.6), dz = 8.5;
+        var daruma = new THREE.Mesh(new THREE.SphereGeometry(0.95, 16, 14),
+          new THREE.MeshLambertMaterial({ color: 0xc73e1d }));
+        daruma.scale.y = 1.12;
+        addObstacle(group, daruma, dx, 1.0, dz, 1.85, 2.0, 1.85, 'だるま');
+        var face = new THREE.Mesh(new THREE.CircleGeometry(0.52, 16),
+          new THREE.MeshLambertMaterial({ color: 0xf6e3c8 }));
+        face.position.set(dx, 1.25, dz - 0.92);
+        face.rotation.y = Math.PI;
+        group.add(face);
+      })();
+    }
 
     // ---------- 鏡餅ティーとミカン ----------
     function mikanTexture(crackStage) {
@@ -689,7 +823,7 @@
     var aimDots = new THREE.Group();
     (function buildAimDots() {
       for (var i = 0; i < 9; i++) {
-        var d = new THREE.Mesh(new THREE.SphereGeometry(0.21 - i * 0.01, 10, 8),
+        var d = new THREE.Mesh(new THREE.SphereGeometry(0.11 - i * 0.006, 10, 8),
           new THREE.MeshBasicMaterial({ color: i % 2 ? 0xffffff : 0xff8c1a, transparent: true, opacity: 0.95 - i * 0.07 }));
         d.position.set(0, 0, 4 + i * 3);
         aimDots.add(d);
@@ -724,7 +858,7 @@
       return new THREE.CanvasTexture(cv);
     })();
     var points = new THREE.Points(pGeo, new THREE.PointsMaterial({
-      size: 0.42, vertexColors: true, transparent: true, opacity: 0.95,
+      size: 0.26, vertexColors: true, transparent: true, opacity: 0.95,
       depthWrite: false, map: juiceSprite, alphaTest: 0.05
     }));
     points.frustumCulled = false;
@@ -822,6 +956,7 @@
     var ballIndex = 0;               // 0..2
     var results = [];                // {distance, carry, burst}
     var aimDeg = 0;
+    var elevDeg = 25; // 射角
     var power = 0;
     var chargeStartTime = 0;
     var burstThreshold = 95;
@@ -863,16 +998,10 @@
       }
       ballsEl.innerHTML = icons + '<br>現在地 ' + Math.floor(reached) + 'm' +
         '<br>🍊状態 ' + conditionLabel();
-      var label;
-      if (wind.speed < 0.8) label = 'ほぼ無風';
-      else if (wind.z > Math.abs(wind.x) * 1.4) label = '追い風';
-      else if (wind.z < -Math.abs(wind.x) * 1.4) label = '向かい風';
-      else if (wind.z > 1.8) label = '斜め追い風';
-      else if (wind.z < -1.8) label = '斜め向かい風';
-      else label = '横風';
-      windTextEl.textContent = label + ' ' + wind.speed.toFixed(1) + 'm/s';
-      windArrowEl.style.transform = 'rotate(' + wind.angleDeg + 'deg)';
-      windArrowEl.style.opacity = wind.speed < 0.8 ? '0.35' : '1';
+      windTextEl.textContent = '射角 ' + Math.round(elevDeg) + '°';
+      windArrowEl.textContent = '↗';
+      windArrowEl.style.transform = 'rotate(' + (-elevDeg * 0.7) + 'deg)';
+      windArrowEl.style.opacity = '1';
     }
     function showMsg(text, ms) {
       msgEl.textContent = text;
@@ -894,8 +1023,8 @@
     }
 
     function newWind() {
-      var angle = Math.random() * Math.PI * 2; // 0=+Z(追い風方向)
-      var speed = Math.pow(Math.random(), 0.75) * 8;
+      var angle = 0;
+      var speed = 0; // 室内なので風はない
       wind = {
         x: Math.sin(angle) * speed,
         z: Math.cos(angle) * speed,
@@ -927,6 +1056,7 @@
       power = 0;
       setPowerMeter(0);
       aimDeg = 0;
+      elevDeg = 25;
       // 傷んでいるほど弱いパワーでも破裂する
       burstThreshold = burstBase - damage * 0.16;
       clubPivot.visible = true;
@@ -951,6 +1081,7 @@
       power = 0;
       setPowerMeter(0);
       aimDeg = 0;
+      elevDeg = 25;
       burstThreshold = burstBase - damage * 0.16;
       clubPivot.visible = true;
       clubPivot.rotation.x = 0.12;
@@ -959,7 +1090,7 @@
       state = 'aim';
       bottomEl.style.display = 'block';
       hitBtn.disabled = false;
-      hintEl.textContent = 'ここから' + (ballIndex + 1) + '打目！スライドで狙い、「打つ」長押し！';
+      hintEl.textContent = 'ここから' + (ballIndex + 1) + '打目！向きと射角を決めて「打つ」長押し！';
       aimLabel.textContent = '◀ 狙い ▶';
       liveEl.style.opacity = '0';
       updateHud();
@@ -972,7 +1103,7 @@
       state = 'aim';
       bottomEl.style.display = 'block';
       hitBtn.disabled = false;
-      hintEl.textContent = 'スライドで狙い、「打つ」長押し！';
+      hintEl.textContent = '向きと射角を決めて「打つ」長押し！';
       aimLabel.textContent = '◀ 狙い ▶';
       liveEl.style.opacity = '0';
       updateHud();
@@ -1024,7 +1155,7 @@
       power = 0;
       setPowerMeter(0);
       setCrackStage(baseCrackStage());
-      hintEl.textContent = 'スライドで狙い、「打つ」長押し！';
+      hintEl.textContent = '向きと射角を決めて「打つ」長押し！';
     }
     function doBurst() {
       Sound.chargeStop();
@@ -1043,8 +1174,8 @@
       updateHud();
     }
     function launchBall() {
-      var v = 13 + swingPower * 0.52;
-      var elev = LAUNCH_ELEV_DEG * Math.PI / 180;
+      var v = 3.5 + swingPower * 0.115;
+      var elev = elevDeg * Math.PI / 180;
       var aim = aimDeg * Math.PI / 180;
       ball.pos.copy(shotStartPos);
       ball.vel.set(
@@ -1127,11 +1258,11 @@
           '＋' + Math.floor(r.gain) + 'm → ' + Math.floor(r.reached) + 'm地点');
       }).join('<br>');
       var comment;
-      if (total >= 820) comment = '🏆 神業！里山を越えた！';
-      else if (total >= 760) comment = '🎉 すごい！ギリギリの達人！';
-      else if (total >= 690) comment = '👏 ナイスドライブ！';
-      else if (total >= 580) comment = '🍊 いい感じ。もっと攻められるかも？';
-      else if (total >= 380) comment = '🌱 安全運転。赤ゾーンを攻めてみよう';
+      if (total >= 50) comment = '🏆 神業！部屋の果てまで届いた！';
+      else if (total >= 44) comment = '🎉 すごい！ギリギリの達人！';
+      else if (total >= 37) comment = '👏 ナイスショット！';
+      else if (total >= 29) comment = '🍊 いい感じ。射角を変えてみよう';
+      else if (total >= 18) comment = '🌱 安全運転。赤ゾーンを攻めてみよう';
       else comment = '💥 早々に破裂…！次は少し控えめに';
       $('mld-result-card').innerHTML =
         '<div class="mld-sub" style="margin-bottom:2px">最終到達距離</div>' +
@@ -1166,6 +1297,60 @@
     }
 
     // ---------- 物理 ----------
+    var hitCooldown = 0;
+    function collideObstacles(dt) {
+      var p = ball.pos, v = ball.vel, R = MIKAN_R * 0.92;
+      hitCooldown -= dt;
+      // 壁と天井と奥の壁
+      if (p.x < -ROOM.halfWidth + R) { p.x = -ROOM.halfWidth + R; if (v.x < 0) v.x = -v.x * 0.45; }
+      if (p.x > ROOM.halfWidth - R) { p.x = ROOM.halfWidth - R; if (v.x > 0) v.x = -v.x * 0.45; }
+      if (p.y > ROOM.ceiling - R) { p.y = ROOM.ceiling - R; if (v.y > 0) v.y = -v.y * 0.4; }
+      if (p.z > ROOM.length - R) { p.z = ROOM.length - R; if (v.z > 0) v.z = -v.z * 0.45; }
+      if (p.z < -6 + R) { p.z = -6 + R; if (v.z < 0) v.z = -v.z * 0.45; }
+      for (var i = 0; i < obstacles.length; i++) {
+        var o = obstacles[i];
+        if (p.x < o.minX - R || p.x > o.maxX + R ||
+            p.y < o.minY - R || p.y > o.maxY + R ||
+            p.z < o.minZ - R || p.z > o.maxZ + R) continue;
+        // 一番浅い方向へ押し出す
+        var dxl = p.x - (o.minX - R), dxr = (o.maxX + R) - p.x;
+        var dyl = p.y - (o.minY - R), dyr = (o.maxY + R) - p.y;
+        var dzl = p.z - (o.minZ - R), dzr = (o.maxZ + R) - p.z;
+        var m = Math.min(dxl, dxr, dyl, dyr, dzl, dzr);
+        var impact = 0;
+        if (m === dyr) { // 上に乗る
+          p.y = o.maxY + R;
+          impact = Math.abs(v.y);
+          if (v.y < 0) {
+            if (Math.abs(v.y) > 2.6) { v.y = -v.y * 0.42; v.x *= 0.8; v.z *= 0.8; }
+            else { ball.rolling = true; v.y = 0; v.x *= 0.85; v.z *= 0.85; }
+          }
+          if (ball.carry === null && !ball.rolling) ball.carry = p.z;
+        } else if (m === dyl) {
+          p.y = o.minY - R; impact = Math.abs(v.y);
+          if (v.y > 0) v.y = -v.y * 0.4;
+        } else if (m === dxl) {
+          p.x = o.minX - R; impact = Math.abs(v.x);
+          if (v.x > 0) v.x = -v.x * 0.45;
+        } else if (m === dxr) {
+          p.x = o.maxX + R; impact = Math.abs(v.x);
+          if (v.x < 0) v.x = -v.x * 0.45;
+        } else if (m === dzl) {
+          p.z = o.minZ - R; impact = Math.abs(v.z);
+          if (v.z > 0) v.z = -v.z * 0.45;
+        } else {
+          p.z = o.maxZ + R; impact = Math.abs(v.z);
+          if (v.z < 0) v.z = -v.z * 0.45;
+        }
+        if (impact > 2.2 && hitCooldown <= 0) {
+          hitCooldown = 0.25;
+          Sound.thud(impact * 0.02);
+          spawnParticles(p, 10, 1.4, 1.4, JUICE_COLORS, 0.7);
+          if (o.name) showMsg(o.name + 'に当たった！', 900);
+          if (impact > 6) damage = Math.min(90, damage + 2); // 強くぶつかると傷む
+        }
+      }
+    }
     function stepBall(dt) {
       ball.flightTime += dt;
       var p = ball.pos, v = ball.vel;
@@ -1182,18 +1367,19 @@
           spawnParticles(p, 2, 0.4, 0.2, JUICE_COLORS, 0.7);
         }
 
-        var gh = groundHeight(p.x, p.z) + MIKAN_R * 0.92;
+        collideObstacles(dt);
+        var gh = supportHeight(p.x, p.z, p.y) + MIKAN_R * 0.92;
         if (p.y <= gh && v.y < 0) {
           p.y = gh;
           if (ball.carry === null) {
             ball.carry = p.z;
-            showMsg('着地 ' + Math.floor(Math.max(0, p.z)) + 'm', 1000);
+            showMsg('着地 ' + Math.floor(Math.max(0, p.z)) + 'm地点', 1000);
           }
-          Sound.thud(Math.abs(v.y) * 0.014);
-          spawnParticles(p, Math.min(30, 6 + Math.abs(v.y) * 1.6), 2.4, 2.2, JUICE_COLORS, 0.9);
-          if (Math.abs(v.y) > 3.0) {
+          Sound.thud(Math.abs(v.y) * 0.02);
+          spawnParticles(p, Math.min(24, 5 + Math.abs(v.y) * 1.8), 1.6, 1.5, JUICE_COLORS, 0.8);
+          if (Math.abs(v.y) > 2.6) {
             v.y = -v.y * 0.42;
-            v.x *= 0.78; v.z *= 0.78;
+            v.x *= 0.8; v.z *= 0.8;
           } else {
             ball.rolling = true;
             v.y = 0;
@@ -1201,14 +1387,9 @@
           }
         }
       } else {
-        // 転がり：斜面で加速・減速、ラフでは止まりやすい
-        var e = 1.2;
-        var gx = (groundHeight(p.x + e, p.z) - groundHeight(p.x - e, p.z)) / (2 * e);
-        var gz = (groundHeight(p.x, p.z + e) - groundHeight(p.x, p.z - e)) / (2 * e);
-        v.x += -GRAVITY * gx * 0.55 * dt;
-        v.z += -GRAVITY * gz * 0.55 * dt;
+        // 転がり：畳の上（家具の上も転がる。端から落ちる）
         var speed = Math.hypot(v.x, v.z);
-        var friction = Math.abs(p.x) > 16 ? 5.2 : 3.2;
+        var friction = 2.4;
         if (speed > 0) {
           var dec = Math.min(speed, friction * dt);
           v.x -= v.x / speed * dec;
@@ -1232,8 +1413,15 @@
           ball.hopT -= dt;
           hop = Math.sin(clamp(ball.hopT / 0.22, 0, 1) * Math.PI) * 0.13;
         }
-        p.y = groundHeight(p.x, p.z) + MIKAN_R * 0.92 + hop;
-        if (Math.hypot(v.x, v.z) < 0.85) {
+        var sup = supportHeight(p.x, p.z, p.y);
+        if (sup + MIKAN_R * 0.92 < p.y - 0.35) {
+          ball.rolling = false; // 家具の端から落ちる
+          v.y = 0;
+        } else {
+          p.y = sup + MIKAN_R * 0.92 + hop;
+        }
+        collideObstacles(dt);
+        if (ball.rolling && Math.hypot(v.x, v.z) < 0.45) {
           ball.restTime += dt;
           if (ball.restTime > 0.45) { finishShot(); return; }
         } else {
@@ -1267,31 +1455,31 @@
     var camPos = new THREE.Vector3(0, 5.4, -13);
     var camLook = new THREE.Vector3(0, 2, 30);
     function snapCameraToTee() {
-      camPos.set(0, 5.4, -13);
-      camLook.set(0, 2, 30);
+      camPos.set(0, 5.0, -9.5);
+      camLook.set(0, 2, 24);
       camera.position.copy(camPos);
       camera.lookAt(camLook);
     }
     function updateCamera(dt, time) {
       var targetPos, targetLook, stiff = 3.2;
       if (state === 'title') {
-        targetPos = new THREE.Vector3(Math.sin(time * 0.14) * 7, 5.8, -13.5);
+        targetPos = new THREE.Vector3(Math.sin(time * 0.14) * 3.4, 5.2, -9.5);
         targetLook = new THREE.Vector3(0, 2.2, 26);
         stiff = 1.2;
       } else if (state === 'flight' || state === 'shotResult' || state === 'final') {
         var p = ball.pos;
-        var back = ball.rolling ? 11 : 15;
-        var height = ball.rolling ? 4.6 : 6.4;
-        targetPos = new THREE.Vector3(p.x * 0.82, Math.max(p.y + height, groundHeight(p.x, p.z) + 3.4), p.z - back);
-        targetLook = new THREE.Vector3(p.x, p.y + 0.6, p.z + 13);
+        var back = ball.rolling ? 7.5 : 9.5;
+        var height = ball.rolling ? 3.4 : 4.4;
+        targetPos = new THREE.Vector3(p.x * 0.85, p.y + height, p.z - back);
+        targetLook = new THREE.Vector3(p.x, p.y + 0.4, p.z + 9);
         stiff = state === 'flight' ? 4.2 : 2.0;
       } else {
         var aimRad = aimDeg * Math.PI / 180;
         var bp = ball.pos;
         targetPos = new THREE.Vector3(
-          bp.x + Math.sin(aimRad) * 5,
-          Math.max(bp.y + 3.4, groundHeight(bp.x, bp.z) + 4.6),
-          bp.z - 13);
+          bp.x + Math.sin(aimRad) * 3.4,
+          bp.y + 3.1,
+          bp.z - 9.5);
         targetLook = new THREE.Vector3(
           bp.x - Math.sin(aimRad) * 34, bp.y + 0.4, bp.z + 34);
         stiff = 3.6;
@@ -1299,6 +1487,9 @@
       var t = 1 - Math.exp(-stiff * dt);
       camPos.lerp(targetPos, t);
       camLook.lerp(targetLook, t);
+      camPos.x = clamp(camPos.x, -ROOM.halfWidth + 1.2, ROOM.halfWidth - 1.2);
+      camPos.y = clamp(camPos.y, 1.2, ROOM.ceiling - 1.1);
+      camPos.z = clamp(camPos.z, -9.5, ROOM.length - 1);
       camera.position.copy(camPos);
       if (camShake > 0.003) {
         camera.position.x += rand(-1, 1) * camShake * 0.35;
@@ -1309,7 +1500,7 @@
     }
 
     // ---------- 入力 ----------
-    var aimPointer = null, aimStartX = 0, aimStartDeg = 0;
+    var aimPointer = null, aimStartX = 0, aimStartY = 0, aimStartDeg = 0, aimStartElev = 25;
     var chargePointer = null, chargeStartX = 0, chargeStartDeg = 0;
 
     renderer.domElement.addEventListener('pointerdown', function (e) {
@@ -1317,11 +1508,15 @@
       if (state !== 'aim') return;
       aimPointer = e.pointerId;
       aimStartX = e.clientX;
+      aimStartY = e.clientY;
       aimStartDeg = aimDeg;
+      aimStartElev = elevDeg;
     });
     window.addEventListener('pointermove', function (e) {
       if (e.pointerId === aimPointer && state === 'aim') {
-        aimDeg = clamp(aimStartDeg + (e.clientX - aimStartX) * 0.055, -AIM_MAX_DEG, AIM_MAX_DEG);
+        aimDeg = clamp(aimStartDeg + (e.clientX - aimStartX) * 0.09, -AIM_MAX_DEG, AIM_MAX_DEG);
+        elevDeg = clamp(aimStartElev - (e.clientY - aimStartY) * 0.16, ELEV_MIN, ELEV_MAX);
+        updateHud();
       }
       if (e.pointerId === chargePointer && state === 'charging') {
         // 溜めながらでも少しだけ狙いを直せる
@@ -1382,15 +1577,6 @@
       lastTime = now;
       var time = now / 1000;
 
-      // 雲は風に流れる
-      clouds.forEach(function (c) {
-        c.position.x += (wind.x * 0.55 + 0.7) * dt;
-        c.position.z += wind.z * 0.55 * dt;
-        if (c.position.x > 120) c.position.x = -120;
-        if (c.position.x < -120) c.position.x = 120;
-        if (c.position.z > 950) c.position.z = -40;
-        if (c.position.z < -50) c.position.z = 940;
-      });
 
       if (state === 'aim' || state === 'charging') {
         // 狙いの点線
@@ -1398,13 +1584,14 @@
         aimDots.position.set(ball.pos.x, 0, ball.pos.z);
         aimDots.rotation.y = -aimDeg * Math.PI / 180;
         aimDots.children.forEach(function (d, i) {
-          var wz = 4 + i * 3;
-          var wx = ball.pos.x - Math.sin(aimDeg * Math.PI / 180) * wz;
-          var zz = ball.pos.z + Math.cos(aimDeg * Math.PI / 180) * wz;
-          d.position.y = groundHeight(wx, zz) + 0.35 + Math.sin(time * 4 - i * 0.7) * 0.09;
+          var wz = 1.6 + i * 1.15;
+          d.position.z = wz;
+          d.position.y = ball.pos.y + Math.tan(elevDeg * Math.PI / 180) * wz +
+            Math.sin(time * 4 - i * 0.7) * 0.05;
         });
         aimLabel.textContent = '狙い ' + (aimDeg === 0 ? 'まっすぐ' :
-          (aimDeg > 0 ? '右 ' : '左 ') + Math.abs(aimDeg).toFixed(0) + '°');
+          (aimDeg > 0 ? '右 ' : '左 ') + Math.abs(aimDeg).toFixed(0) + '°') +
+          ' ／ 射角 ' + Math.round(elevDeg) + '°';
 
         if (state === 'charging') {
           var elapsed = (now - chargeStartTime) / 1000;
@@ -1477,7 +1664,7 @@
       // 影
       if (mikanGroup.visible) {
         var mp = mikanGroup.position;
-        var gh = groundHeight(mp.x, mp.z);
+        var gh = supportHeight(mp.x, mp.z, mp.y);
         blobShadow.visible = true;
         blobShadow.position.set(mp.x, gh + 0.06, mp.z);
         var hAbove = Math.max(0, mp.y - gh);
@@ -1503,6 +1690,9 @@
       getPower: function () { return power; },
       getDamage: function () { return damage; },
       getReached: function () { return reached; },
+      getElev: function () { return elevDeg; },
+      setElev: function (d) { elevDeg = clamp(d, ELEV_MIN, ELEV_MAX); updateHud(); },
+      getObstacles: function () { return obstacles.map(function (o) { return o.name; }); },
       getDangerStart: function () { return dangerStart(); },
       getBurstThreshold: function () { return burstThreshold; },
       getStemDirY: function () {
