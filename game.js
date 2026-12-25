@@ -42,7 +42,7 @@
   var DANGER_START = 82;           // パワーメーターの危険ゾーン開始（傷むほど手前に広がる）
   var BURST_MIN = 91, BURST_MAX = 98; // 破裂するパワーはこの範囲で毎球ランダム（正確な値は非表示）
   var CHARGE_SECONDS = 2.4;        // 0→100まで溜まる時間
-  var AIM_MAX_DEG = 60;            // 左右の狙い幅（真横近くまで振れる）
+  // 向きは360度どこへでも打てる（aimDegは-180〜180で循環）
   var ELEV_MIN = 4, ELEV_MAX = 62; // 射角の範囲（上下スライドで変更）
   var GRAVITY = 9.8;
   var DRAG_K = 0.0012;             // 空気抵抗（室内なので小さい）
@@ -277,6 +277,7 @@
     // 食べ物の視点で見る、巨大な和室。家具が障害物になる。
     var ROOM = { halfWidth: 9, length: 58, ceiling: 10 };
     var obstacles = []; // {minX,maxX,minY,maxY,minZ,maxZ,name}
+    var fadeMeshes = []; // 当たり判定はないが視線を塞いだら透かす物（掛け軸など）
     var terrain = null;
     function groundHeight(x, z) { return 0; } // 畳は平ら
     function supportHeight(x, z, y) {
@@ -738,6 +739,7 @@
       scroll.position.set(3.25, 4.9, 0.1);
       scroll.rotation.y = Math.PI; // カメラ側を向く
       scene.add(scroll);
+      fadeMeshes.push({ minX: 2.3, maxX: 4.2, minY: 2.5, maxY: 7.3, minZ: -0.05, maxZ: 0.25, mesh: scroll });
       var scrollRod = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 2.2, 8), darkWoodMat);
       scrollRod.rotation.z = Math.PI / 2;
       scrollRod.position.set(3.25, 2.48, 0.15);
@@ -815,6 +817,7 @@
         new THREE.MeshLambertMaterial({ color: 0xe86a00 }));
       head.position.set(0, -2.52, 0.12);
       clubPivot.add(shaft); clubPivot.add(grip); clubPivot.add(head);
+      clubPivot.rotation.order = 'YXZ'; // 向き（ヨー）のあとスイング（ピッチ）
       clubPivot.rotation.z = 0.32;
       scene.add(clubPivot);
     })();
@@ -956,6 +959,25 @@
     var ballIndex = 0;               // 0..2
     var results = [];                // {distance, carry, burst}
     var aimDeg = 0;
+    function wrapAim(deg) {
+      deg = deg % 360;
+      if (deg > 180) deg -= 360;
+      if (deg < -180) deg += 360;
+      return deg;
+    }
+    function aimDir() {
+      var r = aimDeg * Math.PI / 180;
+      return new THREE.Vector3(-Math.sin(r), 0, Math.cos(r));
+    }
+    function placeClub() {
+      var dir = aimDir();
+      var right = new THREE.Vector3(-dir.z, 0, -dir.x); // 画面の右側
+      clubPivot.position.set(
+        ball.pos.x + right.x * 0.95,
+        ball.pos.y + 0.2,
+        ball.pos.z + right.z * 0.95);
+      clubPivot.rotation.y = -aimDeg * Math.PI / 180;
+    }
     var elevDeg = 25; // 射角
     var power = 0;
     var chargeStartTime = 0;
@@ -1065,7 +1087,7 @@
       burstThreshold = burstBase - damage * 0.16;
       clubPivot.visible = true;
       clubPivot.rotation.x = 0.12;
-      clubPivot.position.set(ball.pos.x - 0.95, ball.pos.y + 0.2, ball.pos.z);
+      placeClub();
     }
 
     // 止まった場所から次のショットを打つ（ミカンはそのまま、傷みもそのまま）
@@ -1089,7 +1111,7 @@
       burstThreshold = burstBase - damage * 0.16;
       clubPivot.visible = true;
       clubPivot.rotation.x = 0.12;
-      clubPivot.position.set(ball.pos.x - 0.95, ball.pos.y + 0.2, ball.pos.z);
+      placeClub();
       newWind();
       state = 'aim';
       bottomEl.style.display = 'block';
@@ -1455,6 +1477,7 @@
     }
 
     // ---------- カメラ ----------
+    var camDir = new THREE.Vector3(0, 0, 1); // カメラが向いている水平方向
     var camPos = new THREE.Vector3(0, 5.4, -13);
     var camLook = new THREE.Vector3(0, 2, 30);
     function snapCameraToTee() {
@@ -1487,8 +1510,9 @@
     }
     // カメラの視線を塞ぐ家具だけ半透明にして、ミカンを見失わないようにする
     function fadeBlockingObstacles() {
-      for (var i = 0; i < obstacles.length; i++) {
-        var o = obstacles[i];
+      var list = obstacles.concat(fadeMeshes);
+      for (var i = 0; i < list.length; i++) {
+        var o = list[i];
         if (!o.mesh || !o.mesh.material) continue;
         var bp = ball.pos;
         var supporting = bp.x >= o.minX && bp.x <= o.maxX &&
@@ -1516,19 +1540,30 @@
         var p = ball.pos;
         var back = ball.rolling ? 7.5 : 9.5;
         var height = ball.rolling ? 3.4 : 4.4;
-        targetPos = new THREE.Vector3(p.x * 0.85, p.y + height, p.z - back);
-        targetLook = new THREE.Vector3(p.x, p.y + 0.4, p.z + 9);
+        // 進んでいる方向の後ろから追う
+        var hv = Math.hypot(ball.vel.x, ball.vel.z);
+        if (hv > 0.6) {
+          camDir.x += (ball.vel.x / hv - camDir.x) * Math.min(1, dt * 2.2);
+          camDir.z += (ball.vel.z / hv - camDir.z) * Math.min(1, dt * 2.2);
+          var cl = Math.hypot(camDir.x, camDir.z) || 1;
+          camDir.x /= cl; camDir.z /= cl;
+        }
+        targetPos = new THREE.Vector3(
+          p.x - camDir.x * back, p.y + height, p.z - camDir.z * back);
+        targetLook = new THREE.Vector3(
+          p.x + camDir.x * 9, p.y + 0.4, p.z + camDir.z * 9);
         stiff = state === 'flight' ? 4.2 : 2.0;
       } else {
-        var aimRad = aimDeg * Math.PI / 180;
+        // 狙っている方向の真後ろに回り込む
+        var dir = aimDir();
+        camDir.copy(dir);
         var bp = ball.pos;
         targetPos = new THREE.Vector3(
-          bp.x + Math.sin(aimRad) * 3.4,
-          bp.y + 3.1,
-          bp.z - 9.5);
+          bp.x - dir.x * 9.5, bp.y + 3.1, bp.z - dir.z * 9.5);
         targetLook = new THREE.Vector3(
-          bp.x - Math.sin(aimRad) * 34, bp.y + 0.4, bp.z + 34);
-        stiff = 3.6;
+          bp.x + dir.x * 12, bp.y + 0.4, bp.z + dir.z * 12);
+        stiff = 5.2;
+        placeClub();
       }
       var t = 1 - Math.exp(-stiff * dt);
       camPos.lerp(targetPos, t);
@@ -1561,13 +1596,13 @@
     });
     window.addEventListener('pointermove', function (e) {
       if (e.pointerId === aimPointer && state === 'aim') {
-        aimDeg = clamp(aimStartDeg + (e.clientX - aimStartX) * 0.22, -AIM_MAX_DEG, AIM_MAX_DEG);
+        aimDeg = wrapAim(aimStartDeg + (e.clientX - aimStartX) * 0.35);
         elevDeg = clamp(aimStartElev - (e.clientY - aimStartY) * 0.16, ELEV_MIN, ELEV_MAX);
         updateHud();
       }
       if (e.pointerId === chargePointer && state === 'charging') {
         // 溜めながらでも少しだけ狙いを直せる
-        aimDeg = clamp(chargeStartDeg + (e.clientX - chargeStartX) * 0.1, -AIM_MAX_DEG, AIM_MAX_DEG);
+        aimDeg = wrapAim(chargeStartDeg + (e.clientX - chargeStartX) * 0.18);
       }
     });
     function endAimPointer(e) {
@@ -1636,8 +1671,10 @@
           d.position.y = ball.pos.y + Math.tan(elevDeg * Math.PI / 180) * wz +
             Math.sin(time * 4 - i * 0.7) * 0.05;
         });
-        aimLabel.textContent = '狙い ' + (aimDeg === 0 ? 'まっすぐ' :
-          (aimDeg > 0 ? '右 ' : '左 ') + Math.abs(aimDeg).toFixed(0) + '°') +
+        var aimAbs = Math.abs(aimDeg);
+        aimLabel.textContent = '狙い ' + (aimAbs < 1 ? 'まっすぐ' :
+          aimAbs > 179 ? '真後ろ' :
+          (aimDeg > 0 ? '右 ' : '左 ') + aimAbs.toFixed(0) + '°') +
           ' ／ 射角 ' + Math.round(elevDeg) + '°';
 
         if (state === 'charging') {
@@ -1732,6 +1769,8 @@
       getReached: function () { return reached; },
       getElev: function () { return elevDeg; },
       setElev: function (d) { elevDeg = clamp(d, ELEV_MIN, ELEV_MAX); updateHud(); },
+      getAim: function () { return aimDeg; },
+      setAim: function (d) { aimDeg = wrapAim(d); },
       getObstacles: function () { return obstacles.map(function (o) { return o.name; }); },
       getDangerStart: function () { return dangerStart(); },
       getBurstThreshold: function () { return burstThreshold; },
