@@ -1,4 +1,4 @@
-// game.js - みかんロングドライブ
+// game.js - ミカンのゴルフ
 // 和室の床の間の鏡餅の上のミカンを打ち出し、家具を避けながら3打で
 // 部屋の向こうまで運ぶ室内3Dゲーム。溜めすぎるとミカンが破裂する。
 (function () {
@@ -46,7 +46,7 @@
   var ELEV_MIN = 4, ELEV_MAX = 62; // 射角の範囲（上下スライドで変更）
   var GRAVITY = 9.8;
   var DRAG_K = 0.0012;             // 空気抵抗（室内なので小さい）
-  var MIKAN_R = 0.42;              // ミカンの半径(m)
+  var MIKAN_R = 0.31;              // ミカンの半径(m)。部屋に対して小さめ
 
   function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
   function lerp(a, b, t) { return a + (b - a) * t; }
@@ -224,12 +224,12 @@
       '<button id="mld-hit-btn">打つ</button></div>' +
       '</div>' +
       '<div class="mld-overlay" id="mld-title-overlay"><div class="mld-card">' +
-      '<p class="mld-title">🍊 みかん<br>ロングドライブ</p>' +
+      '<p class="mld-title">🍊 ミカンの<br>ゴルフ</p>' +
       '<div class="mld-sub">和室の床の間から、家の向こうへ！</div>' +
       '<div class="mld-howto">' +
       '👆 左右スライドで向き、上下で射角<br>' +
       '🔘「打つ」を長押しでパワーを溜めて、離してショット<br>' +
-      '⚠️ 赤いゾーンで溜めすぎるとミカンが破裂！<br>' +
+      '⚠️ 赤いゾーンで強く殴りすぎると破裂！<br>' +
       '🏠 部屋を跨いで、鏡餅からなるべく遠くへ！<br>' +
       '🍊 同じミカンを3打で、スタートからなるべく遠くへ！<br>' +
       '💥 打つほど傷んで破裂しやすくなる。破裂したらそこで終了' +
@@ -452,8 +452,8 @@
         m.vel.y -= GRAVITY * dt;
         m.mesh.position.addScaledVector(m.vel, dt);
         var p = m.mesh.position;
-        if (p.y < 0.34) {
-          p.y = 0.34;
+        if (p.y < 0.25) {
+          p.y = 0.25;
           m.vel.y = Math.abs(m.vel.y) > 1.2 ? -m.vel.y * 0.42 : 0;
           m.vel.x *= 0.86; m.vel.z *= 0.86;
           if (Math.hypot(m.vel.x, m.vel.z) < 0.25 && m.vel.y === 0) m.falling = false;
@@ -563,8 +563,8 @@
 
       // 鏡餅（台＋餅）と床の間の板にも当たり判定
       obstacles.push({
-        minX: -1.65, maxX: 1.65, minY: 0.36, maxY: 2.3,
-        minZ: -1.65, maxZ: 1.65, name: '鏡餅', mesh: null
+        minX: -1.3, maxX: 1.3, minY: 0.36, maxY: 1.9,
+        minZ: -1.3, maxZ: 1.3, name: '鏡餅', mesh: null
       });
       obstacles.push({
         minX: -4.7, maxX: 4.7, minY: 0, maxY: 0.36,
@@ -616,7 +616,7 @@
         bowl.position.set(cx + 0.7, 1.9, cz - 0.5);
         group.add(bowl);
         [[0, 0.35, 0], [0.55, 0.3, 0.3], [-0.5, 0.3, -0.25], [0.1, 0.85, 0.05]].forEach(function (o) {
-          var m = new THREE.Mesh(new THREE.SphereGeometry(0.34, 14, 12),
+          var m = new THREE.Mesh(new THREE.SphereGeometry(0.25, 14, 12),
             new THREE.MeshLambertMaterial({ color: 0xff8500 }));
           m.position.set(cx + 0.7 + o[0], 1.95 + o[1], cz - 0.5 + o[2]);
           var leaf = box(0.3, 0.06, 0.18, 0x2e8b3a);
@@ -627,9 +627,9 @@
           var entry = { mesh: m, vel: new THREE.Vector3(), falling: false };
           looseMikans.push(entry);
           var ob = {
-            minX: m.position.x - 0.36, maxX: m.position.x + 0.36,
-            minY: m.position.y - 0.36, maxY: m.position.y + 0.36,
-            minZ: m.position.z - 0.36, maxZ: m.position.z + 0.36,
+            minX: m.position.x - 0.27, maxX: m.position.x + 0.27,
+            minY: m.position.y - 0.27, maxY: m.position.y + 0.27,
+            minZ: m.position.z - 0.27, maxZ: m.position.z + 0.27,
             name: 'ちゃぶ台のミカン', mesh: m,
             onHit: function (impact, vx, vz) {
               if (entry.falling) return;
@@ -988,10 +988,11 @@
         new THREE.MeshLambertMaterial({ color: 0xa06a35 }));
       daiTop.position.y = 0.4;
       kagami.add(dai); kagami.add(daiTop); kagami.add(lower); kagami.add(upper);
+      kagami.scale.set(0.78, 0.78, 0.78);
       kagami.position.y = 0.36; // 床の間の板の上に置く
       scene.add(kagami);
     })();
-    var TEE_POS = new THREE.Vector3(0, 2.68, 0);
+    var TEE_POS = new THREE.Vector3(0, 2.19, 0);
 
     // ---------- 和室の床の間（鏡餅のある場所） ----------
     (function buildTokonoma() {
@@ -1137,6 +1138,7 @@
         new THREE.MeshLambertMaterial({ color: 0xe86a00 }));
       head.position.set(0, -2.52, 0.12);
       clubPivot.add(shaft); clubPivot.add(grip); clubPivot.add(head);
+      clubPivot.scale.set(0.82, 0.82, 0.82);
       clubPivot.rotation.order = 'YXZ'; // 向き（ヨー）のあとスイング（ピッチ）
       clubPivot.rotation.z = 0.32;
       scene.add(clubPivot);
@@ -1293,9 +1295,9 @@
       var dir = aimDir();
       var right = new THREE.Vector3(-dir.z, 0, -dir.x); // 画面の右側
       clubPivot.position.set(
-        ball.pos.x + right.x * 0.95,
+        ball.pos.x + right.x * 0.72,
         ball.pos.y + 0.2,
-        ball.pos.z + right.z * 0.95);
+        ball.pos.z + right.z * 0.72);
       clubPivot.rotation.y = -aimDeg * Math.PI / 180;
     }
     var elevDeg = 25; // 射角
@@ -1886,7 +1888,7 @@
         camDir.copy(dir);
         var bp = ball.pos;
         targetPos = new THREE.Vector3(
-          bp.x - dir.x * 8, bp.y + 2.7, bp.z - dir.z * 8);
+          bp.x - dir.x * 7, bp.y + 2.4, bp.z - dir.z * 7);
         targetLook = new THREE.Vector3(
           bp.x + dir.x * 11, bp.y + 0.2, bp.z + dir.z * 11);
         stiff = 5.2;
