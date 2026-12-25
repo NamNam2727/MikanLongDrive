@@ -225,12 +225,12 @@
       '</div>' +
       '<div class="mld-overlay" id="mld-title-overlay"><div class="mld-card">' +
       '<p class="mld-title">🍊 みかん<br>ロングドライブ</p>' +
-      '<div class="mld-sub">和室の床の間から、部屋の向こうへ！</div>' +
+      '<div class="mld-sub">和室の床の間から、家の向こうへ！</div>' +
       '<div class="mld-howto">' +
       '👆 左右スライドで向き、上下で射角<br>' +
       '🔘「打つ」を長押しでパワーを溜めて、離してショット<br>' +
       '⚠️ 赤いゾーンで溜めすぎるとミカンが破裂！<br>' +
-      '🪑 ちゃぶ台やタンスを避けて、止まった場所から次のショット<br>' +
+      '🏠 部屋を跨いで、鏡餅からなるべく遠くへ！<br>' +
       '🍊 同じミカンを3打で、スタートからなるべく遠くへ！<br>' +
       '💥 打つほど傷んで破裂しやすくなる。破裂したらそこで終了' +
       '</div>' +
@@ -273,17 +273,22 @@
       renderer.setSize(window.innerWidth, window.innerHeight);
     });
 
-    // ---------- 和室（室内コース） ----------
-    // 食べ物の視点で見る、巨大な和室。家具が障害物になる。
-    var ROOM = { halfWidth: 9, length: 58, ceiling: 10 };
-    var obstacles = []; // {minX,maxX,minY,maxY,minZ,maxZ,name}
+    // ---------- 家（室内コース） ----------
+    // 食べ物の視点で見る、巨大な家。和室・洋室・キッチンなどを跨いで進む。
+    // 間取り：西側 x[-9,3]／東側 x[3,15]、北から 和室・リビング / キッチン・ダイニング / 寝室・書斎
+    var ROOM = { minX: -9, maxX: 15, minZ: -6, maxZ: 38, ceiling: 10 };
+    var obstacles = []; // {minX,maxX,minY,maxY,minZ,maxZ,name,mesh,onHit,disabled}
     var fadeMeshes = []; // 当たり判定はないが視線を塞いだら透かす物（掛け軸など）
+    var hangingLights = []; // 揺れる吊り下げ照明
+    var looseMikans = []; // 崩れるちゃぶ台のミカン
     var terrain = null;
-    function groundHeight(x, z) { return 0; } // 畳は平ら
+    function groundHeight(x, z) { return 0; } // 床は平ら
+    function distFromStart(p) { return Math.hypot(p.x, p.z); } // 鏡餅（原点）からの直線距離
     function supportHeight(x, z, y) {
       var h = 0;
       for (var i = 0; i < obstacles.length; i++) {
         var o = obstacles[i];
+        if (o.disabled) continue;
         if (x >= o.minX && x <= o.maxX && z >= o.minZ && z <= o.maxZ &&
             o.maxY <= y + 0.55 && o.maxY > h) h = o.maxY;
       }
@@ -308,146 +313,264 @@
       return new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg || 14),
         new THREE.MeshLambertMaterial({ color: color }));
     }
-
     function disposeGroup(group) {
       group.traverse(function (obj) {
         if (obj.geometry) obj.geometry.dispose();
         if (obj.material) {
           var mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-          mats.forEach(function (m) {
-            if (m.map) m.map.dispose();
-            m.dispose();
-          });
+          mats.forEach(function (m) { if (m.map) m.map.dispose(); m.dispose(); });
         }
       });
       scene.remove(group);
     }
-
-    function tatamiTexture() {
+    function floorTexture(kind, rx, rz) {
       var cv = document.createElement('canvas');
       cv.width = 256; cv.height = 256;
       var c = cv.getContext('2d');
-      c.fillStyle = '#c9bd8a'; c.fillRect(0, 0, 256, 256);
-      for (var i = 0; i < 256; i += 4) {
-        c.fillStyle = i % 8 === 0 ? 'rgba(160,145,95,0.35)' : 'rgba(230,220,170,0.25)';
-        c.fillRect(0, i, 256, 2);
+      if (kind === 'tatami') {
+        c.fillStyle = '#c9bd8a'; c.fillRect(0, 0, 256, 256);
+        for (var i = 0; i < 256; i += 4) {
+          c.fillStyle = i % 8 === 0 ? 'rgba(160,145,95,0.35)' : 'rgba(230,220,170,0.25)';
+          c.fillRect(0, i, 256, 2);
+        }
+        c.strokeStyle = '#3d5a3a'; c.lineWidth = 14; c.strokeRect(0, 0, 256, 256);
+      } else if (kind === 'wood') {
+        c.fillStyle = '#b98a58'; c.fillRect(0, 0, 256, 256);
+        for (var j = 0; j < 4; j++) {
+          c.fillStyle = j % 2 ? '#c2945f' : '#ae7f4f';
+          c.fillRect(0, j * 64, 256, 64);
+          c.fillStyle = 'rgba(90,60,30,0.5)'; c.fillRect(0, j * 64, 256, 3);
+          c.fillRect((j * 97) % 256, j * 64, 3, 64);
+        }
+      } else if (kind === 'tile') {
+        for (var ty = 0; ty < 4; ty++) for (var tx = 0; tx < 4; tx++) {
+          c.fillStyle = (tx + ty) % 2 ? '#dfe6e2' : '#9fb8ad';
+          c.fillRect(tx * 64, ty * 64, 64, 64);
+        }
+      } else { // carpet
+        c.fillStyle = '#8a7a9e'; c.fillRect(0, 0, 256, 256);
+        for (var k = 0; k < 900; k++) {
+          c.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,0.08)' : 'rgba(40,30,60,0.12)';
+          c.fillRect(Math.random() * 256, Math.random() * 256, 3, 3);
+        }
       }
-      c.strokeStyle = '#3d5a3a'; c.lineWidth = 14;
-      c.strokeRect(0, 0, 256, 256);
       var tex = new THREE.CanvasTexture(cv);
       tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-      tex.repeat.set(6, 20);
+      tex.repeat.set(rx, rz);
       return tex;
     }
+    function roomFloor(group, kind, x1, x2, z1, z2) {
+      var f = new THREE.Mesh(new THREE.PlaneGeometry(x2 - x1, z2 - z1),
+        new THREE.MeshLambertMaterial({ map: floorTexture(kind, (x2 - x1) / 3, (z2 - z1) / 3) }));
+      f.rotation.x = -Math.PI / 2;
+      f.position.set((x1 + x2) / 2, -0.02, (z1 + z2) / 2);
+      group.add(f);
+    }
+    // 仕切り壁（軸平行）。style: 'shoji' | 'fusuma' | 'plain'
+    function wallSeg(group, x1, z1, x2, z2, style) {
+      var vertical = Math.abs(x2 - x1) < 0.01;
+      var len = vertical ? Math.abs(z2 - z1) : Math.abs(x2 - x1);
+      if (len < 0.2) return;
+      var cx = (x1 + x2) / 2, cz = (z1 + z2) / 2;
+      var color = style === 'shoji' ? 0xf6ecd4 : style === 'fusuma' ? 0xe3e8d2 : 0xefe6d4;
+      var panel = box(vertical ? 0.26 : len, ROOM.ceiling, vertical ? len : 0.26, color);
+      addObstacle(group, panel, cx, ROOM.ceiling / 2, cz,
+        vertical ? 0.34 : len, ROOM.ceiling, vertical ? len : 0.34,
+        style === 'shoji' ? '障子' : style === 'fusuma' ? '襖' : '壁');
+      if (style !== 'plain') {
+        for (var gi = 0; gi <= 4; gi++) {
+          var bar = box(vertical ? 0.34 : len, 0.13, vertical ? len : 0.34, 0x5a3d24);
+          bar.position.set(cx, 0.6 + gi * 1.5, cz);
+          group.add(bar);
+        }
+        var n = Math.max(1, Math.round(len / 2.2));
+        for (var vi = 0; vi <= n; vi++) {
+          var t = -len / 2 + len * vi / n;
+          var vbar = box(vertical ? 0.34 : 0.13, 6.4, vertical ? 0.13 : 0.34, 0x5a3d24);
+          vbar.position.set(vertical ? cx : cx + t, 3.2, vertical ? cz + t : cz);
+          group.add(vbar);
+        }
+      }
+    }
+    // 出入口の上の鴨居（高く飛んでも部屋を跨げない）
+    function doorLintel(group, x1, z1, x2, z2) {
+      var vertical = Math.abs(x2 - x1) < 0.01;
+      var len = vertical ? Math.abs(z2 - z1) : Math.abs(x2 - x1);
+      var cx = (x1 + x2) / 2, cz = (z1 + z2) / 2;
+      var lintel = box(vertical ? 0.3 : len, ROOM.ceiling - 6.2, vertical ? len : 0.3, 0xe8dcc4);
+      addObstacle(group, lintel, cx, (6.2 + ROOM.ceiling) / 2, cz,
+        vertical ? 0.4 : len, ROOM.ceiling - 6.2, vertical ? len : 0.4, '鴨居');
+      var beam = box(vertical ? 0.44 : len, 0.42, vertical ? len : 0.44, 0x5a3d24);
+      beam.position.set(cx, 6.35, cz);
+      group.add(beam);
+      // 扉枠
+      [[x1, z1], [x2, z2]].forEach(function (p) {
+        var post = box(0.42, 6.2, 0.42, 0x4a3220);
+        post.position.set(p[0], 3.1, p[1]);
+        group.add(post);
+      });
+    }
+    function hangingLight(group, x, z) {
+      var pivot = new THREE.Group();
+      pivot.position.set(x, ROOM.ceiling, z);
+      var cord = cyl(0.03, 0.03, 1.7, 0x333333, 6);
+      cord.position.y = -0.85;
+      pivot.add(cord);
+      var shade = new THREE.Mesh(new THREE.ConeGeometry(1.15, 0.95, 16, 1, true),
+        new THREE.MeshLambertMaterial({ color: 0xfff2cc, emissive: 0xaa8844, side: THREE.DoubleSide }));
+      shade.position.y = -2.05;
+      pivot.add(shade);
+      var bulb = new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 10),
+        new THREE.MeshBasicMaterial({ color: 0xffe9a8 }));
+      bulb.position.y = -2.4;
+      pivot.add(bulb);
+      group.add(pivot);
+      var light = { pivot: pivot, angX: 0, angZ: 0, velX: 0, velZ: 0 };
+      hangingLights.push(light);
+      obstacles.push({
+        minX: x - 1.05, maxX: x + 1.05, minY: 7.35, maxY: 8.55,
+        minZ: z - 1.05, maxZ: z + 1.05, name: '照明', mesh: shade,
+        onHit: function (impact, vx, vz) {
+          light.velX += vz * 0.16;
+          light.velZ -= vx * 0.16;
+          Sound.thud(0.12);
+        }
+      });
+    }
+    // 揺れる照明と崩れたミカンの更新
+    function updateDynamics(dt) {
+      hangingLights.forEach(function (l) {
+        l.velX += (-14 * l.angX - 0.55 * l.velX) * dt;
+        l.velZ += (-14 * l.angZ - 0.55 * l.velZ) * dt;
+        l.angX = clamp(l.angX + l.velX * dt, -0.85, 0.85);
+        l.angZ = clamp(l.angZ + l.velZ * dt, -0.85, 0.85);
+        l.pivot.rotation.x = l.angX;
+        l.pivot.rotation.z = l.angZ;
+      });
+      looseMikans.forEach(function (m) {
+        if (!m.falling) return;
+        m.vel.y -= GRAVITY * dt;
+        m.mesh.position.addScaledVector(m.vel, dt);
+        var p = m.mesh.position;
+        if (p.y < 0.34) {
+          p.y = 0.34;
+          m.vel.y = Math.abs(m.vel.y) > 1.2 ? -m.vel.y * 0.42 : 0;
+          m.vel.x *= 0.86; m.vel.z *= 0.86;
+          if (Math.hypot(m.vel.x, m.vel.z) < 0.25 && m.vel.y === 0) m.falling = false;
+        }
+        m.mesh.rotation.x += m.vel.z * dt * 2.4;
+        m.mesh.rotation.z -= m.vel.x * dt * 2.4;
+      });
+    }
 
-    function buildTerrain() { // 名前は旧来のまま。中身は和室
+    function buildTerrain() { // 名前は旧来のまま。中身は家
       if (terrain && terrain.group) disposeGroup(terrain.group);
       obstacles = [];
+      hangingLights = [];
+      looseMikans = [];
       terrain = { group: new THREE.Group() };
       var group = terrain.group;
       var wallMat = new THREE.MeshLambertMaterial({ color: 0xe8dcc4 });
-      var woodMat = new THREE.MeshLambertMaterial({ color: 0x6b4a2a });
-      var darkWoodMat = new THREE.MeshLambertMaterial({ color: 0x4a3220 });
 
-      // 畳の床
-      var floor = new THREE.Mesh(new THREE.PlaneGeometry(ROOM.halfWidth * 2, ROOM.length + 16),
-        new THREE.MeshLambertMaterial({ map: tatamiTexture() }));
-      floor.rotation.x = -Math.PI / 2;
-      floor.position.set(0, -0.02, ROOM.length / 2 - 4);
-      group.add(floor);
+      // 床（部屋ごと）
+      roomFloor(group, 'tatami', -9, 3, -6, 14);   // 和室
+      roomFloor(group, 'wood', 3, 15, -6, 14);     // リビング
+      roomFloor(group, 'tile', -9, 3, 14, 26);     // キッチン
+      roomFloor(group, 'wood', 3, 15, 14, 26);     // ダイニング
+      roomFloor(group, 'carpet', -9, 3, 26, 38);   // 寝室
+      roomFloor(group, 'wood', 3, 15, 26, 38);     // 書斎
 
-      // 左右の壁（障子窓つき）と奥の壁、天井と梁
-      [-1, 1].forEach(function (side) {
-        var wall = new THREE.Mesh(new THREE.BoxGeometry(0.4, ROOM.ceiling, ROOM.length + 16), wallMat);
-        wall.position.set(side * (ROOM.halfWidth + 0.2), ROOM.ceiling / 2, ROOM.length / 2 - 4);
+      // 外壁
+      var W = ROOM.maxX - ROOM.minX, L = ROOM.maxZ - ROOM.minZ;
+      var cxm = (ROOM.minX + ROOM.maxX) / 2, czm = (ROOM.minZ + ROOM.maxZ) / 2;
+      [[ROOM.minX - 0.2, czm, 0.4, L + 1], [ROOM.maxX + 0.2, czm, 0.4, L + 1],
+       [cxm, ROOM.minZ - 0.2, W + 1, 0.4], [cxm, ROOM.maxZ + 0.2, W + 1, 0.4]].forEach(function (w) {
+        var wall = new THREE.Mesh(new THREE.BoxGeometry(w[2], ROOM.ceiling, w[3]), wallMat);
+        wall.position.set(w[0], ROOM.ceiling / 2, w[1]);
         group.add(wall);
-        for (var wi = 0; wi < 5; wi++) {
-          var wz = 4 + wi * 11;
-          var shojiPaper = new THREE.Mesh(new THREE.BoxGeometry(0.14, 4.6, 6.4),
-            new THREE.MeshLambertMaterial({ color: 0xfdf3d8, emissive: 0x77683f }));
-          shojiPaper.position.set(side * (ROOM.halfWidth - 0.05), 4.4, wz);
-          group.add(shojiPaper);
-          for (var gi = 0; gi <= 3; gi++) {
-            var bar = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.12, 6.4), woodMat);
-            bar.position.set(side * (ROOM.halfWidth - 0.08), 2.3 + gi * 1.4, wz);
-            group.add(bar);
-          }
-          for (var gj = 0; gj <= 3; gj++) {
-            var vbar = new THREE.Mesh(new THREE.BoxGeometry(0.2, 4.6, 0.12), woodMat);
-            vbar.position.set(side * (ROOM.halfWidth - 0.08), 4.4, wz - 3.2 + gj * 2.13);
-            group.add(vbar);
-          }
-        }
-        // 壁際の柱
-        for (var pi = 0; pi < 6; pi++) {
-          var pillar = new THREE.Mesh(new THREE.BoxGeometry(0.42, ROOM.ceiling, 0.42), darkWoodMat);
-          pillar.position.set(side * (ROOM.halfWidth - 0.1), ROOM.ceiling / 2, -2 + pi * 12);
-          group.add(pillar);
-        }
       });
-      var farWall = new THREE.Mesh(new THREE.BoxGeometry(ROOM.halfWidth * 2 + 1, ROOM.ceiling, 0.4), wallMat);
-      farWall.position.set(0, ROOM.ceiling / 2, ROOM.length + 1);
-      group.add(farWall);
-      // 奥の襖（少し開いている）
-      [-3.4, 3.9].forEach(function (x, idx) {
-        var fusuma = new THREE.Mesh(new THREE.BoxGeometry(6.4, 6.8, 0.18),
-          new THREE.MeshLambertMaterial({ color: idx ? 0xdfe6cf : 0xe9e2c8 }));
-        fusuma.position.set(x, 3.4, ROOM.length + 0.72);
-        group.add(fusuma);
-        var handle = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.1, 12), darkWoodMat);
-        handle.rotation.x = Math.PI / 2;
-        handle.position.set(x + (idx ? -2.6 : 2.6), 3.4, ROOM.length + 0.58);
-        group.add(handle);
-      });
-      var ceiling = new THREE.Mesh(new THREE.BoxGeometry(ROOM.halfWidth * 2 + 1, 0.35, ROOM.length + 16),
-        new THREE.MeshLambertMaterial({ color: 0xd9c9a8 }));
-      ceiling.position.set(0, ROOM.ceiling + 0.18, ROOM.length / 2 - 4);
-      group.add(ceiling);
-      for (var bi = 0; bi < 7; bi++) {
-        var beam = new THREE.Mesh(new THREE.BoxGeometry(ROOM.halfWidth * 2, 0.5, 0.55), darkWoodMat);
-        beam.position.set(0, ROOM.ceiling - 0.25, 2 + bi * 9);
-        group.add(beam);
+      // 窓（障子と洋窓）
+      function windowPanel(x, z, vertical, shoji) {
+        var paper = new THREE.Mesh(new THREE.BoxGeometry(vertical ? 0.14 : 5.6, 4.4, vertical ? 5.6 : 0.14),
+          new THREE.MeshLambertMaterial({
+            color: shoji ? 0xfdf3d8 : 0xcfe8f4,
+            emissive: shoji ? 0x77683f : 0x3a5a6a
+          }));
+        paper.position.set(x, 4.6, z);
+        group.add(paper);
+        for (var gi = 0; gi <= 3; gi++) {
+          var bar = box(vertical ? 0.2 : 5.6, 0.12, vertical ? 5.6 : 0.2, 0x6b4a2a);
+          bar.position.set(x, 2.6 + gi * 1.35, z);
+          group.add(bar);
+        }
+        for (var gj = 0; gj <= 3; gj++) {
+          var off = -2.8 + gj * 1.87;
+          var vbar = box(vertical ? 0.2 : 0.12, 4.4, vertical ? 0.12 : 0.2, 0x6b4a2a);
+          vbar.position.set(vertical ? x : x + off, 4.6, vertical ? z + off : z);
+          group.add(vbar);
+        }
       }
-      // 吊り下げ照明
-      [12, 30, 48].forEach(function (lz) {
-        var cord = cyl(0.03, 0.03, 1.6, 0x333333, 6);
-        cord.position.set(0, ROOM.ceiling - 0.8, lz);
-        group.add(cord);
-        var shade = new THREE.Mesh(new THREE.ConeGeometry(1.15, 0.9, 16, 1, true),
-          new THREE.MeshLambertMaterial({ color: 0xfff2cc, emissive: 0xaa8844, side: THREE.DoubleSide }));
-        shade.position.set(0, ROOM.ceiling - 1.9, lz);
-        group.add(shade);
-        var bulb = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 10),
-          new THREE.MeshBasicMaterial({ color: 0xffe9a8 }));
-        bulb.position.set(0, ROOM.ceiling - 2.25, lz);
-        group.add(bulb);
+      windowPanel(ROOM.minX + 0.05, 3, true, true);
+      windowPanel(ROOM.minX + 0.05, 20, true, false);
+      windowPanel(ROOM.maxX - 0.05, 4, true, false);
+      windowPanel(ROOM.maxX - 0.05, 32, true, false);
+      windowPanel(9, ROOM.minZ + 0.05, false, false);
+      windowPanel(-3, ROOM.maxZ - 0.05, false, false);
+      windowPanel(9, ROOM.maxZ - 0.05, false, false);
+
+      // 仕切り壁と出入口
+      // 縦 x=3（和室-リビングは障子、それ以外は壁）
+      wallSeg(group, 3, -6, 3, 3, 'shoji');
+      doorLintel(group, 3, 3, 3, 6);
+      wallSeg(group, 3, 6, 3, 17, 'plain');
+      doorLintel(group, 3, 17, 3, 20);
+      wallSeg(group, 3, 20, 3, 29, 'plain');
+      doorLintel(group, 3, 29, 3, 32);
+      wallSeg(group, 3, 32, 3, 38, 'plain');
+      // 横 z=14（和室側は襖）
+      wallSeg(group, -9, 14, -2, 14, 'fusuma');
+      doorLintel(group, -2, 14, 1, 14);
+      wallSeg(group, 1, 14, 8, 14, 'plain');
+      doorLintel(group, 8, 14, 11, 14);
+      wallSeg(group, 11, 14, 15, 14, 'plain');
+      // 横 z=26
+      wallSeg(group, -9, 26, -5, 26, 'plain');
+      doorLintel(group, -5, 26, -2, 26);
+      wallSeg(group, -2, 26, 6, 26, 'plain');
+      doorLintel(group, 6, 26, 9, 26);
+      wallSeg(group, 9, 26, 15, 26, 'plain');
+
+      // 天井と梁
+      var ceiling = new THREE.Mesh(new THREE.BoxGeometry(W + 1, 0.35, L + 1),
+        new THREE.MeshLambertMaterial({ color: 0xd9c9a8 }));
+      ceiling.position.set(cxm, ROOM.ceiling + 0.18, czm);
+      group.add(ceiling);
+      [[3, czm, 0.55, L], [cxm, 14, W, 0.55], [cxm, 26, W, 0.55]].forEach(function (b) {
+        var beam = box(b[2], 0.5, b[3], 0x4a3220);
+        beam.position.set(b[0], ROOM.ceiling - 0.25, b[1]);
+        group.add(beam);
       });
 
-      // 距離の目印（畳の端に5mごと）
-      for (var d = 5; d <= 55; d += 5) {
-        [-1, 1].forEach(function (side) {
-          var plaque = box(1.15, 0.1, 0.62, 0xfffaf0);
-          plaque.position.set(side * (ROOM.halfWidth - 0.85), 0.05, d);
-          group.add(plaque);
-        });
-        var tapeLine = box(ROOM.halfWidth * 2 - 1, 0.04, 0.14, 0xffffff);
-        tapeLine.material.transparent = true;
-        tapeLine.material.opacity = 0.4;
-        tapeLine.position.set(0, 0.03, d);
-        group.add(tapeLine);
-      }
+      // 吊り下げ照明（部屋ごと。ぶつかると揺れる）
+      hangingLight(group, -3, 7);
+      hangingLight(group, 9, 7);
+      hangingLight(group, -3, 20);
+      hangingLight(group, 9, 20);
+      hangingLight(group, -3, 32);
+      hangingLight(group, 9, 32);
 
       buildFurniture(group);
       scene.add(group);
     }
 
-    // 家具（配置は毎ゲーム少しランダム）
+    // 家具（配置は毎ゲーム少しランダム。裏側も作り込む）
     function buildFurniture(group) {
       var wood = 0x8a5a2b, darkWood = 0x5a3d24;
 
-      // ちゃぶ台（丸い天板＋湯呑みとミカンの山）
+      // ---- 和室 ----
+      // ちゃぶ台（湯呑みとミカンの山。ミカンはぶつかると崩れる）
       (function chabudai() {
-        var cx = rand(-3.4, -0.6), cz = 11.5;
+        var cx = rand(-3.6, -2.4), cz = 8;
         var top = cyl(2.5, 2.5, 0.28, wood, 24);
         addObstacle(group, top, cx, 1.55, cz, 4.6, 0.3, 4.6, 'ちゃぶ台');
         [[-1.5, -1.5], [1.5, -1.5], [-1.5, 1.5], [1.5, 1.5]].forEach(function (o) {
@@ -459,21 +582,43 @@
           var cup = cyl(0.24, 0.18, 0.34, 0xe8f0f2, 10);
           cup.position.set(cx + rand(-1.5, 1.5), 1.86, cz + rand(-1.5, 1.5));
           group.add(cup);
+          var tea = cyl(0.2, 0.2, 0.05, 0x6a8a3a, 10);
+          tea.position.copy(cup.position); tea.position.y += 0.16;
+          group.add(tea);
         }
         var bowl = cyl(0.85, 0.5, 0.4, 0x3a5a7a, 14);
         bowl.position.set(cx + 0.7, 1.9, cz - 0.5);
         group.add(bowl);
-        [[0, 0.35], [0.55, 0.3], [-0.5, 0.3], [0.1, 0.85]].forEach(function (o) {
+        [[0, 0.35, 0], [0.55, 0.3, 0.3], [-0.5, 0.3, -0.25], [0.1, 0.85, 0.05]].forEach(function (o) {
           var m = new THREE.Mesh(new THREE.SphereGeometry(0.34, 14, 12),
             new THREE.MeshLambertMaterial({ color: 0xff8500 }));
-          m.position.set(cx + 0.7 + o[0], 1.95 + o[1], cz - 0.5 + (o[0] * 0.4));
+          m.position.set(cx + 0.7 + o[0], 1.95 + o[1], cz - 0.5 + o[2]);
+          var leaf = box(0.3, 0.06, 0.18, 0x2e8b3a);
+          leaf.position.y = 0.36;
+          leaf.rotation.z = 0.5;
+          m.add(leaf);
           group.add(m);
+          var entry = { mesh: m, vel: new THREE.Vector3(), falling: false };
+          looseMikans.push(entry);
+          var ob = {
+            minX: m.position.x - 0.36, maxX: m.position.x + 0.36,
+            minY: m.position.y - 0.36, maxY: m.position.y + 0.36,
+            minZ: m.position.z - 0.36, maxZ: m.position.z + 0.36,
+            name: 'ちゃぶ台のミカン', mesh: m,
+            onHit: function (impact, vx, vz) {
+              if (entry.falling) return;
+              entry.falling = true;
+              ob.disabled = true;
+              entry.vel.set(vx * 0.32 + rand(-0.6, 0.6), 1.6, vz * 0.32 + rand(-0.6, 0.6));
+              showMsg('ミカンが崩れた！', 1000);
+            }
+          };
+          obstacles.push(ob);
         });
       })();
-
       // 座布団の山
       (function zabuton() {
-        var cx = rand(2.2, 5.2), cz = 16.5;
+        var cx = rand(0.2, 1.4), cz = 11.5;
         var colors = [0x7a3a5a, 0x3a5a7a, 0x5a7a3a, 0xa85a3a];
         for (var i = 0; i < 4; i++) {
           var z = box(2.7, 0.42, 2.7, colors[i]);
@@ -482,102 +627,98 @@
           else { z.position.set(cx, 0.21 + i * 0.42, cz); group.add(z); }
         }
       })();
-
-      // タンス（背が高い。横に隙間がある）
+      // タンス（西の壁際。引き出しは表も裏も）
       (function tansu() {
-        var side = Math.random() < 0.5 ? -1 : 1;
-        var cx = side * rand(4.6, 5.6), cz = 23.5;
-        var body = box(5.6, 4.6, 1.7, 0x7a4a26);
-        addObstacle(group, body, cx, 2.3, cz, 5.6, 4.6, 1.7, 'タンス');
-        for (var r = 0; r < 3; r++) {
-          for (var c = 0; c < 2; c++) {
-            var drawer = box(2.5, 1.3, 0.1, 0x8f5c30);
-            drawer.position.set(cx - 1.38 + c * 2.76, 0.85 + r * 1.45, cz - 0.9);
-            group.add(drawer);
-            var handle = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.05, 8, 14),
-              new THREE.MeshLambertMaterial({ color: 0x333333 }));
-            handle.position.set(cx - 1.38 + c * 2.76, 0.85 + r * 1.45, cz - 1.0);
-            group.add(handle);
-          }
-        }
-      })();
-
-      // こたつ（布団が垂れている）
-      (function kotatsu() {
-        var cx = rand(-2.4, 1.6), cz = 30;
-        var futon = box(4.9, 1.35, 4.9, 0xb84a3a);
-        addObstacle(group, futon, cx, 0.68, cz, 4.9, 1.4, 4.9, 'こたつ');
-        var top = box(4.1, 0.24, 4.1, wood);
-        top.position.set(cx, 1.48, cz);
-        group.add(top);
-        var pot = cyl(0.42, 0.55, 0.62, 0x445566, 12);
-        pot.position.set(cx - 0.8, 1.92, cz + 0.4);
-        group.add(pot);
-      })();
-
-      // 本棚
-      (function bookshelf() {
-        var side = Math.random() < 0.5 ? -1 : 1;
-        var cx = side * rand(5.4, 6.2), cz = 37;
-        var frame = box(4.6, 5.4, 1.3, darkWood);
-        addObstacle(group, frame, cx, 2.7, cz, 4.6, 5.4, 1.3, '本棚');
-        var bookColors = [0xc73e1d, 0x2e6b9e, 0x3a8a4a, 0xe8a13a, 0x7a4a9e, 0xd9d0b8];
-        for (var shelf = 0; shelf < 3; shelf++) {
-          var bx = cx - 1.95;
-          while (bx < cx + 1.8) {
-            var bw = rand(0.24, 0.44), bh = rand(1.0, 1.45);
-            var book = box(bw, bh, 0.85, bookColors[Math.floor(Math.random() * bookColors.length)]);
-            book.position.set(bx + bw / 2, 0.75 + shelf * 1.7 + bh / 2, cz - 0.55);
-            group.add(book);
-            bx += bw + 0.05;
-          }
-        }
-      })();
-
-      // 障子の仕切り（開口部がある）
-      (function partition() {
-        var cz = 44;
-        var gapSide = Math.random() < 0.5 ? -1 : 1;
-        var gapCenter = gapSide * rand(2.6, 4.2);
-        var gapHalf = 1.9;
-        var segments = [
-          [-ROOM.halfWidth, gapCenter - gapHalf],
-          [gapCenter + gapHalf, ROOM.halfWidth]
-        ];
-        segments.forEach(function (seg) {
-          var w = seg[1] - seg[0];
-          if (w <= 0.3) return;
-          var cx = (seg[0] + seg[1]) / 2;
-          var panel = box(w, 6.2, 0.22, 0xf6ecd4);
-          addObstacle(group, panel, cx, 3.1, cz, w, 6.2, 0.3, '障子');
-          for (var gi = 0; gi <= 4; gi++) {
-            var bar = box(w, 0.13, 0.3, darkWood);
-            bar.position.set(cx, 0.5 + gi * 1.35, cz);
-            group.add(bar);
+        var cx = -7.9, cz = rand(3.5, 5.5);
+        var body = box(1.7, 4.6, 5.6, 0x7a4a26);
+        addObstacle(group, body, cx, 2.3, cz, 1.7, 4.6, 5.6, 'タンス');
+        [-1, 1].forEach(function (face) {
+          for (var r = 0; r < 3; r++) {
+            for (var c = 0; c < 2; c++) {
+              var drawer = box(0.1, 1.3, 2.5, 0x8f5c30);
+              drawer.position.set(cx + face * 0.9, 0.85 + r * 1.45, cz - 1.38 + c * 2.76);
+              group.add(drawer);
+              var handle = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.05, 8, 14),
+                new THREE.MeshLambertMaterial({ color: 0x333333 }));
+              handle.rotation.y = Math.PI / 2;
+              handle.position.set(cx + face * 1.0, 0.85 + r * 1.45, cz - 1.38 + c * 2.76);
+              group.add(handle);
+            }
           }
         });
-        var lintel = box(ROOM.halfWidth * 2, 0.5, 0.4, darkWood);
-        lintel.position.set(0, 6.45, cz);
-        group.add(lintel);
+      })();
+      // だるま（顔も背中も）
+      (function daruma() {
+        var dx = rand(-6.8, -6.0), dz = 10.5;
+        var body = new THREE.Mesh(new THREE.SphereGeometry(0.95, 16, 14),
+          new THREE.MeshLambertMaterial({ color: 0xc73e1d }));
+        body.scale.y = 1.12;
+        addObstacle(group, body, dx, 1.0, dz, 1.85, 2.0, 1.85, 'だるま');
+        [-1, 1].forEach(function (face) {
+          var f = new THREE.Mesh(new THREE.CircleGeometry(0.52, 16),
+            new THREE.MeshLambertMaterial({ color: 0xf6e3c8 }));
+          f.position.set(dx, 1.25, dz + face * 0.92);
+          if (face < 0) f.rotation.y = Math.PI;
+          group.add(f);
+        });
+      })();
+      // フロアランプ
+      (function floorLamp() {
+        var lx = -7.8, lz = 12.3;
+        var pole = cyl(0.09, 0.13, 3.6, 0x444444, 8);
+        addObstacle(group, pole, lx, 1.8, lz, 0.5, 3.6, 0.5, 'フロアランプ');
+        var shade = new THREE.Mesh(new THREE.ConeGeometry(0.95, 1.15, 14, 1, true),
+          new THREE.MeshLambertMaterial({ color: 0xffe9b8, emissive: 0x997733, side: THREE.DoubleSide }));
+        shade.position.set(lx, 3.95, lz);
+        group.add(shade);
       })();
 
-      // テレビ台とテレビ
-      (function tv() {
-        var cx = rand(-4.6, -2.2), cz = 51;
-        var stand = box(4.4, 1.5, 1.5, darkWood);
-        addObstacle(group, stand, cx, 0.75, cz, 4.4, 1.5, 1.5, 'テレビ台');
-        var screen = box(3.9, 2.5, 0.22, 0x1a2430);
-        addObstacle(group, screen, cx, 2.85, cz, 3.9, 2.5, 0.3, 'テレビ');
-        var picture = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 2.2),
+      // ---- リビング（洋室） ----
+      (function living() {
+        // ソファ（背もたれ・肘掛け・クッション、裏側も）
+        var sx = 9, sz = 1.5;
+        var seat = box(5.6, 1.3, 2.4, 0x5a7a9e);
+        addObstacle(group, seat, sx, 0.85, sz, 5.6, 1.7, 2.4, 'ソファ');
+        var back = box(5.6, 2.2, 0.7, 0x4a6a8e);
+        back.position.set(sx, 2.2, sz - 1.05);
+        group.add(back);
+        [-2.6, 2.6].forEach(function (o) {
+          var arm = box(0.7, 1.1, 2.4, 0x4a6a8e);
+          arm.position.set(sx + o, 1.9, sz);
+          group.add(arm);
+        });
+        [-1.4, 1.4].forEach(function (o) {
+          var cushion = box(2.4, 0.5, 1.9, 0x7a9ec4);
+          cushion.position.set(sx + o, 1.65, sz + 0.1);
+          group.add(cushion);
+        });
+        // ローテーブルとラグ
+        var rug = box(7, 0.08, 5, 0xa85a6a);
+        rug.position.set(9, 0.04, 7);
+        group.add(rug);
+        var table = box(3.6, 0.24, 2.0, wood);
+        addObstacle(group, table, 9, 1.15, 7, 3.6, 1.3, 2.0, 'ローテーブル');
+        [[-1.5, -0.8], [1.5, -0.8], [-1.5, 0.8], [1.5, 0.8]].forEach(function (o) {
+          var leg = box(0.18, 1.05, 0.18, darkWood);
+          leg.position.set(9 + o[0], 0.52, 7 + o[1]);
+          group.add(leg);
+        });
+        // テレビ（東の壁際。画面も背面も）
+        var tx = 14.1, tz = 7;
+        var stand = box(1.5, 1.5, 4.6, darkWood);
+        addObstacle(group, stand, tx, 0.75, tz, 1.5, 1.5, 4.6, 'テレビ台');
+        var screen = box(0.24, 2.7, 4.3, 0x1a2430);
+        addObstacle(group, screen, tx, 3.0, tz, 0.4, 2.7, 4.3, 'テレビ');
+        var picture = new THREE.Mesh(new THREE.PlaneGeometry(4.0, 2.4),
           new THREE.MeshBasicMaterial({ color: 0x7ec8e8 }));
-        picture.position.set(cx, 2.85, cz - 0.17);
-        picture.rotation.y = Math.PI;
+        picture.rotation.y = -Math.PI / 2;
+        picture.position.set(tx - 0.16, 3.0, tz);
         group.add(picture);
-      })();
-
-      // 観葉植物とフロアランプとだるま
-      (function extras() {
-        var px = rand(3.4, 6.0), pz = 51.5;
+        var tvBack = box(0.1, 1.8, 2.6, 0x2a3440);
+        tvBack.position.set(tx + 0.2, 3.0, tz);
+        group.add(tvBack);
+        // 観葉植物
+        var px = 13.6, pz = 12.2;
         var pot = cyl(0.85, 0.65, 1.25, 0xa85a3a, 12);
         addObstacle(group, pot, px, 0.62, pz, 1.7, 1.25, 1.7, '植木鉢');
         for (var i = 0; i < 6; i++) {
@@ -586,23 +727,163 @@
           leafBall.position.set(px + rand(-0.9, 0.9), rand(2.0, 3.6), pz + rand(-0.7, 0.7));
           group.add(leafBall);
         }
-        var lx = rand(-6.4, -4.8), lz = 34.5;
-        var pole = cyl(0.09, 0.13, 3.6, 0x444444, 8);
-        addObstacle(group, pole, lx, 1.8, lz, 0.5, 3.6, 0.5, 'フロアランプ');
-        var shade = new THREE.Mesh(new THREE.ConeGeometry(0.95, 1.15, 14, 1, true),
-          new THREE.MeshLambertMaterial({ color: 0xffe9b8, emissive: 0x997733, side: THREE.DoubleSide }));
-        shade.position.set(lx, 3.95, lz);
-        group.add(shade);
-        var dx = rand(4.8, 6.6), dz = 8.5;
-        var daruma = new THREE.Mesh(new THREE.SphereGeometry(0.95, 16, 14),
-          new THREE.MeshLambertMaterial({ color: 0xc73e1d }));
-        daruma.scale.y = 1.12;
-        addObstacle(group, daruma, dx, 1.0, dz, 1.85, 2.0, 1.85, 'だるま');
-        var face = new THREE.Mesh(new THREE.CircleGeometry(0.52, 16),
-          new THREE.MeshLambertMaterial({ color: 0xf6e3c8 }));
-        face.position.set(dx, 1.25, dz - 0.92);
-        face.rotation.y = Math.PI;
-        group.add(face);
+      })();
+
+      // ---- キッチン ----
+      (function kitchen() {
+        // カウンター（西の壁際。扉は表も裏も）
+        var cx = -7.7, cz = 20;
+        var counter = box(2.2, 2.2, 9, 0xd8d2c4);
+        addObstacle(group, counter, cx, 1.1, cz, 2.2, 2.2, 9, 'キッチンカウンター');
+        var counterTop = box(2.5, 0.18, 9.3, 0x8a94a0);
+        counterTop.position.set(cx, 2.3, cz);
+        group.add(counterTop);
+        [-1, 1].forEach(function (face) {
+          for (var i = 0; i < 4; i++) {
+            var door = box(0.1, 1.7, 1.9, 0xb8c4bc);
+            door.position.set(cx + face * 1.15, 1.05, cz - 3.3 + i * 2.2);
+            group.add(door);
+          }
+        });
+        var sink = box(1.6, 0.15, 2.4, 0x6a7680);
+        sink.position.set(cx, 2.42, cz - 1.5);
+        group.add(sink);
+        var faucet = cyl(0.07, 0.07, 0.9, 0xc0c6cc, 8);
+        faucet.position.set(cx - 0.7, 2.85, cz - 1.5);
+        group.add(faucet);
+        // 冷蔵庫（取っ手は表も裏も）
+        var fx = -7.6, fz = 24.6;
+        var fridge = box(2.4, 5.2, 2.2, 0xe4e8ea);
+        addObstacle(group, fridge, fx, 2.6, fz, 2.4, 5.2, 2.2, '冷蔵庫');
+        [-1, 1].forEach(function (face) {
+          var split = box(0.08, 0.08, 2.0, 0x9aa4aa);
+          split.position.set(fx + face * 1.22, 3.6, fz);
+          group.add(split);
+          var handle = box(0.12, 1.6, 0.16, 0x8a949a);
+          handle.position.set(fx + face * 1.28, 2.9, fz - 0.85);
+          group.add(handle);
+        });
+        // アイランド台
+        var island = box(4.2, 2.1, 2.2, 0xc4b498);
+        addObstacle(group, island, -2.5, 1.05, 20.5, 4.2, 2.1, 2.2, 'アイランド台');
+        var islandTop = box(4.5, 0.16, 2.5, wood);
+        islandTop.position.set(-2.5, 2.18, 20.5);
+        group.add(islandTop);
+      })();
+
+      // ---- ダイニング ----
+      (function dining() {
+        var tx = 9, tz = 20;
+        var table = box(5.2, 0.26, 3.0, wood);
+        addObstacle(group, table, tx, 1.85, tz, 5.2, 0.3, 3.0, 'ダイニングテーブル');
+        [[-2.3, -1.2], [2.3, -1.2], [-2.3, 1.2], [2.3, 1.2]].forEach(function (o) {
+          var leg = box(0.22, 1.75, 0.22, darkWood);
+          leg.position.set(tx + o[0], 0.87, tz + o[1]);
+          group.add(leg);
+        });
+        // 椅子（背もたれつき、両側に）
+        [-1.6, 0, 1.6].forEach(function (o) {
+          [-1, 1].forEach(function (side) {
+            var seat = box(1.3, 0.18, 1.3, 0xa8763e);
+            addObstacle(group, seat, tx + o, 1.15, tz + side * 2.5, 1.3, 0.2, 1.3, '椅子');
+            var backrest = box(1.3, 1.7, 0.16, 0xa8763e);
+            backrest.position.set(tx + o, 2.05, tz + side * 3.1);
+            group.add(backrest);
+            [[-0.55, -0.55], [0.55, -0.55], [-0.55, 0.55], [0.55, 0.55]].forEach(function (lo) {
+              var leg = box(0.14, 1.1, 0.14, darkWood);
+              leg.position.set(tx + o + lo[0], 0.55, tz + side * 2.5 + lo[1]);
+              group.add(leg);
+            });
+          });
+        });
+        // サイドボード（東の壁際）
+        var sb = box(1.6, 2.4, 6, 0x7a5a34);
+        addObstacle(group, sb, 14.1, 1.2, 20, 1.6, 2.4, 6, 'サイドボード');
+        [-1, 1].forEach(function (face) {
+          for (var i = 0; i < 3; i++) {
+            var door = box(0.1, 1.9, 1.7, 0x8f6c40);
+            door.position.set(14.1 + face * 0.85, 1.2, 18 + i * 2);
+            group.add(door);
+          }
+        });
+      })();
+
+      // ---- 寝室 ----
+      (function bedroom() {
+        var bx = -4, bz = 32.5;
+        var frame = box(4.6, 1.1, 7.6, darkWood);
+        addObstacle(group, frame, bx, 0.55, bz, 4.6, 1.1, 7.6, 'ベッド');
+        var mattress = box(4.3, 0.7, 7.2, 0xf2eee2);
+        mattress.position.set(bx, 1.45, bz);
+        group.add(mattress);
+        var blanket = box(4.4, 0.35, 4.6, 0x7a9ec4);
+        blanket.position.set(bx, 1.85, bz + 1.1);
+        group.add(blanket);
+        var pillow = box(2.2, 0.45, 1.4, 0xffffff);
+        pillow.position.set(bx, 1.95, bz - 2.7);
+        group.add(pillow);
+        var headboard = box(4.6, 3.0, 0.35, darkWood);
+        headboard.position.set(bx, 2.2, bz - 3.9);
+        group.add(headboard);
+        // ワードローブ（西の壁際）
+        var wardrobe = box(1.9, 6.0, 6.4, 0x6a4a2e);
+        addObstacle(group, wardrobe, -7.9, 3.0, 31, 1.9, 6.0, 6.4, 'ワードローブ');
+        [-1, 1].forEach(function (face) {
+          for (var i = 0; i < 3; i++) {
+            var door = box(0.1, 5.4, 1.9, 0x7d5836);
+            door.position.set(-7.9 + face * 1.0, 3.0, 29 + i * 2.05);
+            group.add(door);
+          }
+        });
+      })();
+
+      // ---- 書斎 ----
+      (function study() {
+        // 本棚（東の壁際。本は表も裏も）
+        var sx = 14.1, sz = 32;
+        var frame = box(1.3, 5.6, 7.2, darkWood);
+        addObstacle(group, frame, sx, 2.8, sz, 1.3, 5.6, 7.2, '本棚');
+        var bookColors = [0xc73e1d, 0x2e6b9e, 0x3a8a4a, 0xe8a13a, 0x7a4a9e, 0xd9d0b8];
+        [-1, 1].forEach(function (face) {
+          for (var shelf = 0; shelf < 3; shelf++) {
+            var bz = sz - 3.2;
+            while (bz < sz + 3.0) {
+              var bw = rand(0.26, 0.46), bh = rand(1.05, 1.5);
+              var book = box(0.8, bh, bw, bookColors[Math.floor(Math.random() * bookColors.length)]);
+              book.position.set(sx + face * 0.55, 0.8 + shelf * 1.75 + bh / 2, bz + bw / 2);
+              group.add(book);
+              bz += bw + 0.06;
+            }
+          }
+        });
+        // 机と椅子
+        var desk = box(4.6, 0.24, 2.4, wood);
+        addObstacle(group, desk, 8.5, 1.9, 35.8, 4.6, 0.28, 2.4, '机');
+        [[-2.0, -0.95], [2.0, -0.95], [-2.0, 0.95], [2.0, 0.95]].forEach(function (o) {
+          var leg = box(0.2, 1.8, 0.2, darkWood);
+          leg.position.set(8.5 + o[0], 0.9, 35.8 + o[1]);
+          group.add(leg);
+        });
+        var monitor = box(2.2, 1.5, 0.14, 0x1a2430);
+        monitor.position.set(8.5, 2.95, 36.5);
+        group.add(monitor);
+        var monScreen = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 1.3),
+          new THREE.MeshBasicMaterial({ color: 0xa8d8f0 }));
+        monScreen.rotation.y = Math.PI;
+        monScreen.position.set(8.5, 2.95, 36.41);
+        group.add(monScreen);
+        var chairSeat = box(1.5, 0.2, 1.5, 0x445566);
+        addObstacle(group, chairSeat, 8.5, 1.25, 33.6, 1.5, 0.22, 1.5, '椅子');
+        var chairBack = box(1.5, 1.9, 0.18, 0x445566);
+        chairBack.position.set(8.5, 2.3, 32.9);
+        group.add(chairBack);
+        // こたつ（書斎の隅）
+        var cx = 5.2, cz = 29.5;
+        var futon = box(4.4, 1.3, 4.4, 0xb84a3a);
+        addObstacle(group, futon, cx, 0.65, cz, 4.4, 1.35, 4.4, 'こたつ');
+        var kotatsuTop = box(3.7, 0.22, 3.7, wood);
+        kotatsuTop.position.set(cx, 1.42, cz);
+        group.add(kotatsuTop);
       })();
     }
 
@@ -692,28 +973,29 @@
       var woodMat = new THREE.MeshLambertMaterial({ color: 0x6b4a2a });
       var darkWoodMat = new THREE.MeshLambertMaterial({ color: 0x4a3220 });
 
-      // 床の間の奥の壁と左右の壁
-      // 奥の壁はカメラの後ろ（床の間の額縁のように柱と鴨居で見せる）
-      var backWall = new THREE.Mesh(new THREE.BoxGeometry(17, 11, 0.4), wallMat);
-      backWall.position.set(0, 5.5, -18);
+      // 床の間の奥の壁（掛け軸はここにかける）と左右の壁
+      var backWall = new THREE.Mesh(new THREE.BoxGeometry(9.4, 10, 0.4),
+        new THREE.MeshLambertMaterial({ color: 0xdfd2b2 }));
+      backWall.position.set(0, 5, -4.8);
       scene.add(backWall);
-      [-8.5, 8.5].forEach(function (x) {
-        var sideWall = new THREE.Mesh(new THREE.BoxGeometry(0.4, 11, 20), wallMat);
-        sideWall.position.set(x, 5.5, -8);
+      fadeMeshes.push({ minX: -4.7, maxX: 4.7, minY: 0, maxY: 10, minZ: -5.0, maxZ: -4.6, mesh: backWall });
+      [-4.5, 4.5].forEach(function (x) {
+        var sideWall = new THREE.Mesh(new THREE.BoxGeometry(0.4, 10, 5.6), wallMat);
+        sideWall.position.set(x, 5, -2.1);
         scene.add(sideWall);
       });
       // 床の間の床（一段上がった板の間）
-      var alcoveFloor = new THREE.Mesh(new THREE.BoxGeometry(13, 0.36, 7.5), woodMat);
-      alcoveFloor.position.set(0, 0.18, -1.2);
+      var alcoveFloor = new THREE.Mesh(new THREE.BoxGeometry(9.4, 0.36, 5.6), woodMat);
+      alcoveFloor.position.set(0, 0.18, -2.1);
       scene.add(alcoveFloor);
       // 床柱と鴨居
       [-4.15, 4.15].forEach(function (x) {
         var pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.34, 9.5, 10), darkWoodMat);
-        pillar.position.set(x, 4.75, 1.6);
+        pillar.position.set(x, 4.75, 0.6);
         scene.add(pillar);
       });
-      var lintel = new THREE.Mesh(new THREE.BoxGeometry(10.4, 0.45, 0.6), darkWoodMat);
-      lintel.position.set(0, 9.7, 1.6);
+      var lintel = new THREE.Mesh(new THREE.BoxGeometry(9.4, 0.5, 0.6), darkWoodMat);
+      lintel.position.set(0, 8.9, 0.6);
       scene.add(lintel);
 
       // 掛け軸「迎春」
@@ -736,28 +1018,30 @@
       sc2.beginPath(); sc2.ellipse(210, 486, 16, 8, -0.5, 0, Math.PI * 2); sc2.fill();
       var scroll = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 4.75),
         new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(scrollCv) }));
-      scroll.position.set(3.25, 4.9, 0.1);
-      scroll.rotation.y = Math.PI; // カメラ側を向く
+      scroll.position.set(-2.6, 5.2, -4.55); // 奥の壁にかける
       scene.add(scroll);
-      fadeMeshes.push({ minX: 2.3, maxX: 4.2, minY: 2.5, maxY: 7.3, minZ: -0.05, maxZ: 0.25, mesh: scroll });
+      var scrollTop = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.2, 8), darkWoodMat);
+      scrollTop.rotation.z = Math.PI / 2;
+      scrollTop.position.set(-2.6, 7.62, -4.5);
+      scene.add(scrollTop);
       var scrollRod = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 2.2, 8), darkWoodMat);
       scrollRod.rotation.z = Math.PI / 2;
-      scrollRod.position.set(3.25, 2.48, 0.15);
+      scrollRod.position.set(-2.6, 2.78, -4.5);
       scene.add(scrollRod);
 
       // 花瓶と松の枝（床の間の右側）
       var vase = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.5, 1.25, 12),
         new THREE.MeshLambertMaterial({ color: 0x3a5a7a }));
-      vase.position.set(-3.25, 0.98, 0.1);
+      vase.position.set(2.6, 0.98, -3.6);
       scene.add(vase);
       for (var bi = 0; bi < 5; bi++) {
         var branch = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.06, 2.3, 6), darkWoodMat);
-        branch.position.set(-3.25 + (bi - 2) * 0.24, 2.5, 0.1);
+        branch.position.set(2.6 + (bi - 2) * 0.24, 2.5, -3.6);
         branch.rotation.z = (bi - 2) * 0.34;
         scene.add(branch);
         var pineBall = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 8),
           new THREE.MeshLambertMaterial({ color: 0x2e6b34 }));
-        pineBall.position.set(-3.25 + (bi - 2) * 0.72, 3.55 - Math.abs(bi - 2) * 0.22, 0.1);
+        pineBall.position.set(2.6 + (bi - 2) * 0.72, 3.55 - Math.abs(bi - 2) * 0.22, -3.6);
         pineBall.scale.y = 0.75;
         scene.add(pineBall);
       }
@@ -1223,13 +1507,13 @@
     }
 
     function finishShot() {
-      var dist = Math.max(0, ball.pos.z);
-      var carry = ball.carry === null ? dist : Math.max(0, ball.carry);
-      var gain = dist - Math.max(0, shotStartPos.z);
+      var dist = distFromStart(ball.pos);
+      var carry = ball.carry === null ? dist : ball.carry;
+      var gain = dist - distFromStart(shotStartPos);
       reached = dist;
       // 傷みは殴った瞬間と家具への衝突で入っている（治らない）
       results.push({
-        gain: gain, reached: dist, carryGain: carry - Math.max(0, shotStartPos.z),
+        gain: gain, reached: dist, carryGain: carry - distFromStart(shotStartPos),
         burst: false, damageAfter: damage
       });
       setCrackStage(baseCrackStage());
@@ -1282,11 +1566,11 @@
           fmtSigned(r.gain) + ' → ' + Math.floor(r.reached) + 'm地点');
       }).join('<br>');
       var comment;
-      if (total >= 50) comment = '🏆 神業！部屋の果てまで届いた！';
-      else if (total >= 44) comment = '🎉 すごい！ギリギリの達人！';
-      else if (total >= 37) comment = '👏 ナイスショット！';
-      else if (total >= 29) comment = '🍊 いい感じ。射角を変えてみよう';
-      else if (total >= 18) comment = '🌱 安全運転。赤ゾーンを攻めてみよう';
+      if (total >= 38) comment = '🏆 神業！家の果てまで届いた！';
+      else if (total >= 34) comment = '🎉 すごい！ギリギリの達人！';
+      else if (total >= 29) comment = '👏 ナイスショット！部屋を跨いだ！';
+      else if (total >= 23) comment = '🍊 いい感じ。射角を変えてみよう';
+      else if (total >= 14) comment = '🌱 安全運転。赤ゾーンを攻めてみよう';
       else if (results.some(function (r) { return r.burst; })) comment = '💥 早々に破裂…！次は少し控えめに';
       else comment = '🍊 家具に阻まれたね。射角と隙間を狙ってみよう';
       $('mld-result-card').innerHTML =
@@ -1327,13 +1611,15 @@
       var p = ball.pos, v = ball.vel, R = MIKAN_R * 0.92;
       hitCooldown -= dt;
       // 壁と天井と奥の壁
-      if (p.x < -ROOM.halfWidth + R) { p.x = -ROOM.halfWidth + R; if (v.x < 0) v.x = -v.x * 0.45; }
-      if (p.x > ROOM.halfWidth - R) { p.x = ROOM.halfWidth - R; if (v.x > 0) v.x = -v.x * 0.45; }
+      if (p.x < ROOM.minX + R) { p.x = ROOM.minX + R; if (v.x < 0) v.x = -v.x * 0.45; }
+      if (p.x > ROOM.maxX - R) { p.x = ROOM.maxX - R; if (v.x > 0) v.x = -v.x * 0.45; }
       if (p.y > ROOM.ceiling - R) { p.y = ROOM.ceiling - R; if (v.y > 0) v.y = -v.y * 0.4; }
-      if (p.z > ROOM.length - R) { p.z = ROOM.length - R; if (v.z > 0) v.z = -v.z * 0.45; }
-      if (p.z < -6 + R) { p.z = -6 + R; if (v.z < 0) v.z = -v.z * 0.45; }
+      if (p.z > ROOM.maxZ - R) { p.z = ROOM.maxZ - R; if (v.z > 0) v.z = -v.z * 0.45; }
+      if (p.z < ROOM.minZ + R) { p.z = ROOM.minZ + R; if (v.z < 0) v.z = -v.z * 0.45; }
       for (var i = 0; i < obstacles.length; i++) {
         var o = obstacles[i];
+        if (o.disabled) continue;
+        if (o.hitCd > 0) o.hitCd -= dt;
         if (p.x < o.minX - R || p.x > o.maxX + R ||
             p.y < o.minY - R || p.y > o.maxY + R ||
             p.z < o.minZ - R || p.z > o.maxZ + R) continue;
@@ -1350,7 +1636,7 @@
             if (Math.abs(v.y) > 2.6) { v.y = -v.y * 0.42; v.x *= 0.8; v.z *= 0.8; }
             else { ball.rolling = true; v.y = 0; v.x *= 0.85; v.z *= 0.85; }
           }
-          if (ball.carry === null && !ball.rolling) ball.carry = p.z;
+          if (ball.carry === null && !ball.rolling) ball.carry = distFromStart(p);
         } else if (m === dyl) {
           p.y = o.minY - R; impact = Math.abs(v.y);
           if (v.y > 0) v.y = -v.y * 0.4;
@@ -1366,6 +1652,10 @@
         } else {
           p.z = o.maxZ + R; impact = Math.abs(v.z);
           if (v.z < 0) v.z = -v.z * 0.45;
+        }
+        if (o.onHit && impact > 1.0 && !(o.hitCd > 0)) {
+          o.hitCd = 0.45;
+          o.onHit(impact, v.x, v.z);
         }
         if (impact > 2.2 && hitCooldown <= 0) {
           hitCooldown = 0.25;
@@ -1397,8 +1687,8 @@
         if (p.y <= gh && v.y < 0) {
           p.y = gh;
           if (ball.carry === null) {
-            ball.carry = p.z;
-            showMsg('着地 ' + Math.floor(Math.max(0, p.z)) + 'm地点', 1000);
+            ball.carry = distFromStart(p);
+            showMsg('着地 ' + Math.floor(distFromStart(p)) + 'm地点', 1000);
           }
           Sound.thud(Math.abs(v.y) * 0.02);
           spawnParticles(p, Math.min(24, 5 + Math.abs(v.y) * 1.8), 1.6, 1.5, JUICE_COLORS, 0.8);
@@ -1465,7 +1755,7 @@
         mikanGroup.quaternion.premultiply(dq);
       }
 
-      liveEl.textContent = Math.floor(Math.max(0, p.z)) + 'm';
+      liveEl.textContent = Math.floor(distFromStart(p)) + 'm';
 
       // 軌跡
       if (!ball.rolling && ball.flightTime % 0.06 < dt) {
@@ -1559,18 +1849,18 @@
         camDir.copy(dir);
         var bp = ball.pos;
         targetPos = new THREE.Vector3(
-          bp.x - dir.x * 9.5, bp.y + 3.1, bp.z - dir.z * 9.5);
+          bp.x - dir.x * 8, bp.y + 2.7, bp.z - dir.z * 8);
         targetLook = new THREE.Vector3(
-          bp.x + dir.x * 12, bp.y + 0.4, bp.z + dir.z * 12);
+          bp.x + dir.x * 11, bp.y + 0.2, bp.z + dir.z * 11);
         stiff = 5.2;
         placeClub();
       }
       var t = 1 - Math.exp(-stiff * dt);
       camPos.lerp(targetPos, t);
       camLook.lerp(targetLook, t);
-      camPos.x = clamp(camPos.x, -ROOM.halfWidth + 1.2, ROOM.halfWidth - 1.2);
+      camPos.x = clamp(camPos.x, ROOM.minX + 1.1, ROOM.maxX - 1.1);
       camPos.y = clamp(camPos.y, 1.2, ROOM.ceiling - 1.1);
-      camPos.z = clamp(camPos.z, -9.5, ROOM.length - 1);
+      camPos.z = clamp(camPos.z, ROOM.minZ + 1.0, ROOM.maxZ - 1.1);
       camera.position.copy(camPos);
       fadeBlockingObstacles();
       if (camShake > 0.003) {
@@ -1754,6 +2044,7 @@
 
       updateParticles(dt);
       updatePeels(dt);
+      updateDynamics(dt);
       updateCamera(dt, time);
       renderer.render(scene, camera);
     }
