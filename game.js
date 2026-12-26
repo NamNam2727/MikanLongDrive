@@ -289,7 +289,7 @@
       var h = 0;
       for (var i = 0; i < obstacles.length; i++) {
         var o = obstacles[i];
-        if (o.disabled) continue;
+        if (o.disabled || o.noSupport) continue; // 壁・鴨居・障子の上には乗らない
         if (x >= o.minX && x <= o.maxX && z >= o.minZ && z <= o.maxZ &&
             o.maxY <= y + 0.55 && o.maxY > h) h = o.maxY;
       }
@@ -389,6 +389,7 @@
               vertical ? 0.3 : cellLen, cellH, vertical ? cellLen : 0.3, '障子');
             var ob = obstacles[obstacles.length - 1];
             ob.breakable = true;
+            ob.noSupport = true;
             ob.cellMesh = cell;
           });
         }
@@ -396,11 +397,13 @@
           vertical ? len : 0.26, 0xefe6d4);
         addObstacle(group, topPanel, cx, (6.6 + ROOM.ceiling) / 2, cz,
           vertical ? 0.34 : len, ROOM.ceiling - 6.6, vertical ? len : 0.34, '壁');
+        obstacles[obstacles.length - 1].noSupport = true;
       } else {
         var panel = box(vertical ? 0.26 : len, ROOM.ceiling, vertical ? len : 0.26, color);
         addObstacle(group, panel, cx, ROOM.ceiling / 2, cz,
           vertical ? 0.34 : len, ROOM.ceiling, vertical ? len : 0.34,
           style === 'fusuma' ? '襖' : '壁');
+        obstacles[obstacles.length - 1].noSupport = true;
       }
       if (style !== 'plain') {
         for (var gi = 0; gi <= 4; gi++) {
@@ -425,6 +428,7 @@
       var lintel = box(vertical ? 0.3 : len, ROOM.ceiling - 6.2, vertical ? len : 0.3, 0xe8dcc4);
       addObstacle(group, lintel, cx, (6.2 + ROOM.ceiling) / 2, cz,
         vertical ? 0.4 : len, ROOM.ceiling - 6.2, vertical ? len : 0.4, '鴨居');
+      obstacles[obstacles.length - 1].noSupport = true;
       var beam = box(vertical ? 0.44 : len, 0.42, vertical ? len : 0.44, 0x5a3d24);
       beam.position.set(cx, 6.35, cz);
       group.add(beam);
@@ -873,7 +877,11 @@
         for (var i = 0; i < 4; i++) {
           var z = box(2.7, 0.42, 2.7, colors[i]);
           z.rotation.y = rand(-0.22, 0.22);
-          if (i === 3) addObstacle(group, z, cx, 0.21 + i * 0.42, cz, 2.8, 1.75, 2.8, '座布団');
+          if (i === 3) {
+            // 判定は床から一番上の座布団の上面（1.68）まで。見た目より高くしない
+            addObstacle(group, z, cx, 0.84, cz, 2.8, 1.68, 2.8, '座布団');
+            z.position.y = 0.21 + i * 0.42;
+          }
           else { z.position.set(cx, 0.21 + i * 0.42, cz); group.add(z); }
         }
       })();
@@ -945,7 +953,9 @@
         rug.position.set(9, 0.04, 7);
         group.add(rug);
         var table = box(3.6, 0.24, 2.0, wood);
-        addObstacle(group, table, 9, 0.65, 7, 3.6, 1.3, 2.0, 'ローテーブル');
+        // 判定は床から天板の上面（0.77）まで。見た目より高くしない
+        addObstacle(group, table, 9, 0.385, 7, 3.6, 0.77, 2.0, 'ローテーブル');
+        table.position.y = 0.65;
         [[-1.5, -0.8], [1.5, -0.8], [-1.5, 0.8], [1.5, 0.8]].forEach(function (o) {
           var leg = box(0.18, 1.05, 0.18, darkWood);
           leg.position.set(9 + o[0], 0.52, 7 + o[1]);
@@ -1172,10 +1182,11 @@
         paper.rotation.z = Math.PI / 2;
         paper.position.set(1.1, 2.6, 47.6);
         group.add(paper);
-        var sink = box(2.6, 0.5, 1.7, 0xffffff);
-        addObstacle(group, sink, 4.6, 2.1, 42.6, 2.6, 2.35, 1.7, '洗面台');
+        var sink = box(2.6, 2.35, 1.7, 0xffffff);
+        // 洗面台は床から上面（2.35）までの見た目と判定をそろえる
+        addObstacle(group, sink, 4.6, 1.175, 42.6, 2.6, 2.35, 1.7, '洗面台');
         var mirror = box(2.2, 2.8, 0.12, 0xcfe8f4);
-        mirror.position.set(4.6, 4.6, 44.55);
+        mirror.position.set(4.6, 4.6, 41.7); // 洗面台の後ろの壁際
         group.add(mirror);
         var faucet = cyl(0.09, 0.09, 0.8, 0xc0c6cc, 8);
         faucet.position.set(4.6, 2.75, 42.1);
@@ -2426,7 +2437,7 @@
           if (swingPower >= burstThreshold) doBurst();
           else {
             // 強く殴るほどヒビが入って傷む。次に殴る時は壊れやすくなる
-            var wear = Math.max(3, (swingPower - 55) * 0.45);
+            var wear = Math.max(0, (swingPower - 55) * 0.45); // 弱く殴っても傷まない
             damage = Math.min(90, damage + wear);
             setCrackStage(baseCrackStage());
             launchBall();
