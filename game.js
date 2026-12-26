@@ -1679,7 +1679,7 @@
     var camShake = 0;
     var crackStage = -1;
     var damage = 0; // ミカンの傷み。球をまたいで蓄積し、治らない（破裂したら新しいミカン）
-    function dangerStart() { return Math.max(66, DANGER_START - damage * 0.14); }
+    function dangerStart() { return Math.max(58, DANGER_START - damage * 0.26); } // 傷むほど赤ゾーンが大きく広がる
     function baseCrackStage() {
       return damage >= 42 ? 3 : damage >= 24 ? 2 : damage >= 10 ? 1 : 0;
     }
@@ -2075,7 +2075,7 @@
           Sound.thud(impact * 0.02);
           spawnParticles(p, 10, 1.4, 1.4, JUICE_COLORS, 0.7);
           if (o.name) showMsg(o.name + 'に当たった！', 900);
-          if (impact > 6) damage = Math.min(90, damage + 2); // 強くぶつかると傷む
+          if (impact > 4) damage = Math.min(90, damage + (impact - 4) * 0.9); // 速いうちにぶつかるほど傷む
         }
       }
     }
@@ -2437,7 +2437,7 @@
           if (swingPower >= burstThreshold) doBurst();
           else {
             // 強く殴るほどヒビが入って傷む。次に殴る時は壊れやすくなる
-            var wear = Math.max(0, (swingPower - 55) * 0.45); // 弱く殴っても傷まない
+            var wear = Math.max(0, (swingPower - 55) * 0.7); // 強く殴るほど大きく傷む（弱いショットは無傷）
             damage = Math.min(90, damage + wear);
             setCrackStage(baseCrackStage());
             launchBall();
