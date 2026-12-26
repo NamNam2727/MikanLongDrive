@@ -2008,15 +2008,19 @@
 
     // ---------- 物理 ----------
     var hitCooldown = 0;
+    // 速いうちに何かにぶつかるほど傷む（家具・壁・天井・床で共通）
+    function addImpactDamage(impact) {
+      if (impact > 4) damage = Math.min(90, damage + (impact - 4) * 0.9);
+    }
     function collideObstacles(dt) {
       var p = ball.pos, v = ball.vel, R = MIKAN_R * 0.92;
       hitCooldown -= dt;
-      // 壁と天井と奥の壁
-      if (p.x < ROOM.minX + R) { p.x = ROOM.minX + R; if (v.x < 0) v.x = -v.x * 0.45; }
-      if (p.x > ROOM.maxX - R) { p.x = ROOM.maxX - R; if (v.x > 0) v.x = -v.x * 0.45; }
-      if (p.y > ROOM.ceiling - R) { p.y = ROOM.ceiling - R; if (v.y > 0) v.y = -v.y * 0.4; }
-      if (p.z > ROOM.maxZ - R) { p.z = ROOM.maxZ - R; if (v.z > 0) v.z = -v.z * 0.45; }
-      if (p.z < ROOM.minZ + R) { p.z = ROOM.minZ + R; if (v.z < 0) v.z = -v.z * 0.45; }
+      // 外壁と天井（家の内側の壁は obstacles 側で処理）
+      if (p.x < ROOM.minX + R) { p.x = ROOM.minX + R; if (v.x < 0) { addImpactDamage(-v.x); v.x = -v.x * 0.45; } }
+      if (p.x > ROOM.maxX - R) { p.x = ROOM.maxX - R; if (v.x > 0) { addImpactDamage(v.x); v.x = -v.x * 0.45; } }
+      if (p.y > ROOM.ceiling - R) { p.y = ROOM.ceiling - R; if (v.y > 0) { addImpactDamage(v.y); v.y = -v.y * 0.4; } }
+      if (p.z > ROOM.maxZ - R) { p.z = ROOM.maxZ - R; if (v.z > 0) { addImpactDamage(v.z); v.z = -v.z * 0.45; } }
+      if (p.z < ROOM.minZ + R) { p.z = ROOM.minZ + R; if (v.z < 0) { addImpactDamage(-v.z); v.z = -v.z * 0.45; } }
       for (var i = 0; i < obstacles.length; i++) {
         var o = obstacles[i];
         if (o.disabled) continue;
@@ -2075,7 +2079,7 @@
           Sound.thud(impact * 0.02);
           spawnParticles(p, 10, 1.4, 1.4, JUICE_COLORS, 0.7);
           if (o.name) showMsg(o.name + 'に当たった！', 900);
-          if (impact > 4) damage = Math.min(90, damage + (impact - 4) * 0.9); // 速いうちにぶつかるほど傷む
+          addImpactDamage(impact);
         }
       }
     }
@@ -2098,6 +2102,7 @@
         collideObstacles(dt);
         var gh = supportHeight(p.x, p.z, p.y) + MIKAN_R * 0.92;
         if (p.y <= gh && v.y < 0) {
+          addImpactDamage(-v.y); // 床に速く落ちるほど傷む
           p.y = gh;
           if (ball.carry === null) {
             ball.carry = distFromStart(p);
