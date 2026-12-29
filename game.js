@@ -1979,8 +1979,7 @@
         '<div class="mld-result-num">' + total + 'm</div>' +
         '<div class="mld-score-rows">' + rows + '</div>' +
         '<div class="mld-comment">' + comment + '</div>' +
-        '<button class="mld-big-btn" id="mld-again-btn">もう一度</button>' +
-        '<button class="mld-big-btn mld-sub-btn" id="mld-end-btn">おしまい</button>';
+        '<button class="mld-big-btn" id="mld-again-btn">もう一度</button>';
       bottomEl.style.display = 'none';
       $('mld-result-overlay').style.display = 'flex';
       reportScore(total); // リザルト表示時にランキングへ送信
@@ -1988,21 +1987,6 @@
       $('mld-again-btn').addEventListener('click', function () {
         Sound.init(); Sound.click();
         startGamePlay();
-      });
-      $('mld-end-btn').addEventListener('click', function () {
-        Sound.init(); Sound.click();
-        $('mld-result-overlay').style.display = 'none';
-        $('mld-title-overlay').style.display = 'flex';
-        state = 'title';
-        ballIndex = 0;
-        results = [];
-        damage = 0;
-        reached = 0;
-        buildTerrain();
-        newWind();
-        resetBallToTee();
-        updateHud();
-        hintEl.textContent = '';
       });
     }
 
