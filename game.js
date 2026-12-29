@@ -15,7 +15,7 @@
   window.addEventListener('resize', adjustLayout);
   adjustLayout();
 
-  // --- ランキング用スコア送信（1プレイ1回、おしまいボタンで送信） ---
+  // --- ランキング用スコア送信（1プレイ1回、リザルト表示時に送信） ---
   var scoreSent = false;
   function reportScore(score) {
     if (scoreSent) return;
@@ -1983,6 +1983,7 @@
         '<button class="mld-big-btn mld-sub-btn" id="mld-end-btn">おしまい</button>';
       bottomEl.style.display = 'none';
       $('mld-result-overlay').style.display = 'flex';
+      reportScore(total); // リザルト表示時にランキングへ送信
       Sound.fanfare();
       $('mld-again-btn').addEventListener('click', function () {
         Sound.init(); Sound.click();
@@ -1990,7 +1991,6 @@
       });
       $('mld-end-btn').addEventListener('click', function () {
         Sound.init(); Sound.click();
-        reportScore(total);
         $('mld-result-overlay').style.display = 'none';
         $('mld-title-overlay').style.display = 'flex';
         state = 'title';
